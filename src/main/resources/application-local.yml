@@ -1,5 +1,6 @@
 # 로컬 개발용 기본값. compose.yaml의 MySQL·Redis 설정과 맞춘다. 운영 비밀값은 여기에 두지 않는다.
 DB_HOST: localhost
+DB_PORT: 3307
 DB_USERNAME: reservation
 DB_PASSWORD: reservation
 REDIS_HOST: localhost

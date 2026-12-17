@@ -10,7 +10,7 @@ services:
       MYSQL_ROOT_PASSWORD: root
       TZ: Asia/Seoul
     ports:
-      - "3306:3306"
+      - "3307:3306" # PC에 설치된 MySQL(3306)과 겹치지 않도록 3307로 노출
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:

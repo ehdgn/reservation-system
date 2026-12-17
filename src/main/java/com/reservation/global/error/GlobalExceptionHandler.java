@@ -3,38 +3,63 @@ package com.reservation.global.error;
 import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+// Spring MVC 표준 예외(없는 경로 404, 잘못된 메서드 405, 깨진 JSON 400 등)는 부모 클래스가 원래 상태 코드로 처리하고,
+// 응답 본문만 공통 에러 형식으로 바꾼다. 이걸 빼면 아래 Exception 핸들러가 전부 500으로 삼킴
 @Slf4j
 @RestControllerAdvice
-public class GlobalExceptionHandler {
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     // 정원 초과 같은 예상된 업무 오류는 WARN. 부하 테스트에서 정상 거절마다 ERROR가 쌓이지 않도록 구분
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusiness(BusinessException e) {
         log.warn("업무 오류: {}", e.getMessage());
-        return toResponse(e.getErrorCode(), e.getDetails());
-    }
-
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException e) {
-        String details = e.getBindingResult().getFieldErrors().stream()
-                .map(f -> f.getField() + ": " + f.getDefaultMessage())
-                .collect(Collectors.joining(", "));
-        log.warn("입력값 검증 실패: {}", details);
-        return toResponse(ErrorCode.INVALID_INPUT, details);
+        return ResponseEntity.status(e.getErrorCode().getStatus())
+                .body(ErrorResponse.of(e.getErrorCode(), e.getDetails()));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception e) {
         log.error("처리하지 못한 예외", e);
-        return toResponse(ErrorCode.INTERNAL_ERROR, null);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ErrorResponse.of(ErrorCode.INTERNAL_ERROR, null));
     }
 
-    private ResponseEntity<ErrorResponse> toResponse(ErrorCode code, String details) {
-        return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, details));
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException e, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        String details = e.getBindingResult().getFieldErrors().stream()
+                .map(f -> f.getField() + ": " + f.getDefaultMessage())
+                .collect(Collectors.joining(", "));
+        log.warn("입력값 검증 실패: {}", details);
+        return ResponseEntity.status(status).headers(headers).body(ErrorResponse.of(ErrorCode.INVALID_INPUT, details));
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(
+            Exception e, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (status.is5xxServerError()) {
+            log.error("요청 처리 실패", e);
+        } else {
+            log.warn("잘못된 요청: {}", e.getMessage());
+        }
+        return ResponseEntity.status(status).headers(headers).body(ErrorResponse.of(toErrorCode(status), e.getMessage()));
+    }
+
+    private ErrorCode toErrorCode(HttpStatusCode status) {
+        return switch (status.value()) {
+            case 404 -> ErrorCode.RESOURCE_NOT_FOUND;
+            case 405 -> ErrorCode.METHOD_NOT_ALLOWED;
+            default -> status.is4xxClientError() ? ErrorCode.INVALID_INPUT : ErrorCode.INTERNAL_ERROR;
+        };
     }
 }
