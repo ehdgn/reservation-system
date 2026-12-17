@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: restaurant-reservation
+  profiles:
+    default: local
+  # 접속 정보는 환경 변수로만 받는다 (코드·저장소에 비밀값을 두지 않음). 로컬 기본값은 application-local.yml
+  datasource:
+    url: jdbc:mysql://${DB_HOST}:${DB_PORT:3306}/${DB_NAME:reservation}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate # 테이블은 Flyway가 만들고, JPA는 엔티티와 일치하는지만 검사
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-components: always # /health에 db, redis 상태를 표시 (원칙)

@@ -1,0 +1,57 @@
+package com.reservation.member;
+
+import java.time.LocalDateTime;
+
+import com.reservation.global.entity.BaseTimeEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+@Entity
+@Table(name = "members")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Member extends BaseTimeEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, unique = true)
+    private String email;
+
+    @Column(nullable = false)
+    private String passwordHash;
+
+    @Column(nullable = false)
+    private String name;
+
+    @Column(nullable = false)
+    private String phone;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR) // MySQL ENUM이 아닌 VARCHAR로 저장 (ERD 공통 규칙)
+    @Column(nullable = false)
+    private Role role;
+
+    // 노쇼 패널티로 예약이 막히는 기한. 노쇼 횟수는 저장하지 않고 예약에서 계산
+    private LocalDateTime restrictedUntil;
+
+    public Member(String email, String passwordHash, String name, String phone, Role role) {
+        this.email = email;
+        this.passwordHash = passwordHash;
+        this.name = name;
+        this.phone = phone;
+        this.role = role;
+    }
+}

@@ -1,0 +1,206 @@
+# ERD — 가게 예약 시스템
+
+> 초안 v0.2 (2026-12-18, dev-team 검토 반영). 근거: [PLAN.md](../PLAN.md), 원칙: [CLAUDE.md](../CLAUDE.md)
+> DB: MySQL 8 (InnoDB, utf8mb4). `[가정]` 표시는 확정 전인 항목이에요.
+>
+> **구현 반영 (1주차):** 실제 테이블명은 복수형 `members`, `stores`, `time_slots`, `reservations`, `payments`예요 (`MEMBER`가 MySQL 8 예약어라 전체를 복수형으로 통일). 모든 테이블에 `created_at`, `updated_at`이 있어요. 실제 스키마의 기준은 `src/main/resources/db/migration/V1__init.sql`이에요.
+
+## 다이어그램
+
+```mermaid
+erDiagram
+    member ||--o{ store : "운영 (사장님)"
+    member ||--o{ reservation : "예약 (손님)"
+    store ||--o{ time_slot : "가진다"
+    time_slot ||--o{ reservation : "배정"
+    reservation ||--o{ payment : "결제 시도"
+
+    member {
+        bigint id PK
+        varchar email UK
+        varchar password_hash
+        varchar name
+        varchar phone
+        varchar role
+        datetime restricted_until
+        datetime created_at
+        datetime updated_at
+    }
+    store {
+        bigint id PK
+        bigint owner_id FK
+        varchar name
+        varchar address
+        varchar phone
+        time open_time
+        time close_time
+        int slot_interval_minutes
+        int default_capacity
+        int max_party_size
+        int deposit_per_person
+        int booking_open_days_before
+        time booking_open_time
+        datetime created_at
+        datetime updated_at
+    }
+    time_slot {
+        bigint id PK
+        bigint store_id FK
+        date slot_date
+        time start_time
+        int capacity
+        datetime created_at
+    }
+    reservation {
+        bigint id PK
+        bigint member_id FK
+        bigint time_slot_id FK
+        int party_size
+        varchar status
+        int deposit_amount
+        datetime hold_expires_at
+        datetime created_at
+        datetime updated_at
+    }
+    payment {
+        bigint id PK
+        bigint reservation_id FK
+        varchar tid UK
+        varchar status
+        int amount
+        int canceled_amount
+        datetime approved_at
+        datetime canceled_at
+        datetime created_at
+    }
+```
+
+## 공통 규칙
+- PK는 `BIGINT AUTO_INCREMENT`
+- 외래키 제약조건은 모두 유지 (원칙)
+- enum 값은 MySQL `ENUM` 대신 `VARCHAR(20)`에 문자열로 저장 (JPA `@Enumerated(EnumType.STRING)`). 값을 추가할 때 테이블을 바꾸지 않아도 됨
+- 금액은 원 단위 `INT` (원화는 소수점이 없음)
+- 시간은 `DATETIME(6)`, 서버와 DB 시간대는 `Asia/Seoul` 고정. 현재 시각은 SQL `NOW()` 대신 앱의 `Clock`에서 `:now` 파라미터로 넘김 (테스트에서 시간 조작 가능)
+- `created_at`, `updated_at`은 JPA Auditing으로 자동 기록
+
+## 테이블
+
+### member
+| 컬럼 | 타입 | 제약 | 설명 |
+|---|---|---|---|
+| id | BIGINT | PK | |
+| email | VARCHAR(255) | NOT NULL, UNIQUE | 로그인 ID |
+| password_hash | VARCHAR(100) | NOT NULL | BCrypt 해시 (원문은 저장하지 않음) |
+| name | VARCHAR(50) | NOT NULL | |
+| phone | VARCHAR(20) | NOT NULL | |
+| role | VARCHAR(20) | NOT NULL | `CUSTOMER`, `OWNER` |
+| restricted_until | DATETIME(6) | NULL | 노쇼 패널티로 예약이 막히는 기한. NULL이면 제한 없음 |
+
+- **노쇼 횟수는 저장하지 않아요.** `reservation`에서 `status = 'NO_SHOW'`인 건을 세면 되기 때문이에요 (정규화). `restricted_until`은 계산 결과가 아니라 "그 시점에 내린 제재"라는 별도 사실이라 저장해요.
+
+### store
+| 컬럼 | 타입 | 제약 | 설명 |
+|---|---|---|---|
+| id | BIGINT | PK | |
+| owner_id | BIGINT | NOT NULL, FK → member | 사장님 |
+| name | VARCHAR(100) | NOT NULL | |
+| address | VARCHAR(255) | NOT NULL | |
+| phone | VARCHAR(20) | NOT NULL | |
+| open_time | TIME | NOT NULL | 영업 시작 |
+| close_time | TIME | NOT NULL | 영업 종료 |
+| slot_interval_minutes | INT | NOT NULL | 슬롯 간격 (예: 60) |
+| default_capacity | INT | NOT NULL | 슬롯을 만들 때 쓰는 기본 정원 |
+| max_party_size | INT | NOT NULL | 예약 1건 최대 인원 (예: 6) |
+| deposit_per_person | INT | NOT NULL | 1인당 예약금 |
+| booking_open_days_before | INT | NOT NULL | 방문일 며칠 전에 예약을 여는지 (예: 14) |
+| booking_open_time | TIME | NOT NULL | 예약 오픈 시각 (예: 10:00) |
+
+- 슬롯의 예약 오픈 시점 = `slot_date - booking_open_days_before`일의 `booking_open_time`. 저장하지 않고 계산해요 (정규화). 몰림 부하 테스트의 기준 시각이에요.
+
+- 요일별 영업 시간과 휴무일은 MVP에서 빼요. 슬롯 일괄 생성 요청에서 날짜를 지정해 대신해요. `[가정]`
+
+### time_slot
+| 컬럼 | 타입 | 제약 | 설명 |
+|---|---|---|---|
+| id | BIGINT | PK | |
+| store_id | BIGINT | NOT NULL, FK → store | |
+| slot_date | DATE | NOT NULL | |
+| start_time | TIME | NOT NULL | |
+| capacity | INT | NOT NULL | 이 슬롯의 정원(인원 수). 기본값은 가게 설정에서 복사하고 슬롯별로 바꿀 수 있음 |
+
+- 예약된 인원(`reserved`)은 저장하지 않아요. 유효 예약의 합계로 계산해요 (PLAN.md 5장, 카운터 도입은 측정 후 결정).
+- 정원 변경은 슬롯 행을 잠근 상태에서 "새 정원 ≥ 현재 유효 예약 인원"일 때만 허용해요.
+- 동시 예약의 락 대상은 항상 이 슬롯 행이에요.
+- 낙관적 락 실험(4주차)에서 `version BIGINT` 컬럼을 추가할 수 있어요.
+
+### reservation
+| 컬럼 | 타입 | 제약 | 설명 |
+|---|---|---|---|
+| id | BIGINT | PK | |
+| member_id | BIGINT | NOT NULL, FK → member | 예약한 손님 |
+| time_slot_id | BIGINT | NOT NULL, FK → time_slot | |
+| party_size | INT | NOT NULL | 인원 (1 ~ 가게 `max_party_size`) |
+| status | VARCHAR(20) | NOT NULL | `HOLD`, `CONFIRMED`, `EXPIRED`, `CANCELED`, `VISITED`, `NO_SHOW` |
+| deposit_amount | INT | NOT NULL | 예약 시점의 예약금 (= 1인당 예약금 × 인원) |
+| hold_expires_at | DATETIME(6) | NOT NULL | 결제 대기 만료 시각 (생성 + 10분) |
+
+- `deposit_amount`는 중복 저장이 아니에요. 사장님이 나중에 1인당 예약금을 바꿔도 **이미 한 예약의 금액은 그대로여야** 하므로, 예약 시점의 값을 기록하는 거예요.
+- `store_id`는 두지 않아요. `time_slot`을 거쳐 알 수 있어요 (정규화).
+- **유효 예약** = `status = 'CONFIRMED'` 또는 (`status = 'HOLD'` 이고 `hold_expires_at > :now`). 정원 계산과 중복 예약 확인은 모두 이 정의를 써요.
+- **같은 회원의 같은 슬롯 유효 예약은 1건만** 허용해요. 취소나 만료된 예약은 남아 있어야 해서 `UNIQUE(member_id, time_slot_id)`를 걸 수 없어요. 그래서 정원 확인과 같은 슬롯 락 안에서 확인해요.
+- 상태 변경은 모두 현재 상태를 조건에 넣은 UPDATE로 해요 (예: `... WHERE id = ? AND status = 'HOLD' AND hold_expires_at > :now`). 바뀐 행이 0건이면 다른 쪽이 먼저 바꾼 것이에요.
+
+**불변식 검증 SQL** (동시성 테스트와 k6 실행 뒤 자동 실행, 결과가 0행이어야 통과)
+```sql
+SELECT s.id, s.capacity, SUM(r.party_size) AS used
+FROM time_slot s
+JOIN reservation r ON r.time_slot_id = s.id
+WHERE r.status = 'CONFIRMED'
+   OR (r.status = 'HOLD' AND r.hold_expires_at > :now)
+GROUP BY s.id, s.capacity
+HAVING SUM(r.party_size) > s.capacity;
+```
+
+### payment
+| 컬럼 | 타입 | 제약 | 설명 |
+|---|---|---|---|
+| id | BIGINT | PK | |
+| reservation_id | BIGINT | NOT NULL, FK → reservation | |
+| tid | VARCHAR(50) | NOT NULL, UNIQUE | 카카오페이 결제 고유번호. 콜백이 두 번 와도 중복 처리를 막는 기준 |
+| status | VARCHAR(20) | NOT NULL | `READY`, `APPROVED`, `FAILED`, `CANCELED`, `PARTIAL_CANCELED` |
+| amount | INT | NOT NULL | 실제 결제된 금액 (카카오페이 승인 응답 기준) |
+| canceled_amount | INT | NOT NULL, 기본 0 | 환불된 금액 |
+| approved_at | DATETIME(6) | NULL | |
+| canceled_at | DATETIME(6) | NULL | |
+
+- 예약 하나에 결제가 여러 건일 수 있어요 (결제 창을 닫고 다시 시도하는 경우). 승인(`APPROVED`)된 것은 최대 1건이고, 이건 `ReservationService`에서 보장해요.
+- 환불은 예약당 한 번뿐이라 (취소는 한 번만 가능) 별도 환불 테이블 없이 `canceled_amount`, `canceled_at`으로 충분해요.
+- `reservation.deposit_amount`는 "받아야 할 금액", `payment.amount`는 "실제로 받은 금액"이라 서로 다른 사실이에요. 승인 시 둘이 같은지 검증해요.
+
+## 인덱스
+
+MySQL InnoDB는 외래키 컬럼에 인덱스를 자동으로 만들어요. 아래는 그 외에 추가하는 것과 이유예요.
+
+| 테이블 | 인덱스 | 이유 |
+|---|---|---|
+| member | UNIQUE(email) | 로그인할 때마다 이메일로 조회. 중복 가입 방지 |
+| time_slot | UNIQUE(store_id, slot_date, start_time) | 가게 날짜별 슬롯 조회(`WHERE store_id = ? AND slot_date = ?`)가 가장 잦은 조회. 같은 슬롯을 두 번 만드는 것도 막음. `store_id` 외래키 인덱스 역할도 함 |
+| reservation | (time_slot_id, status) | 예약할 때마다 실행하는 정원 합계 쿼리(`WHERE time_slot_id = ? AND (status = 'CONFIRMED' OR (status = 'HOLD' AND hold_expires_at > :now))`). 사장님 예약 현황 조회에도 쓰임. `time_slot_id` 외래키 인덱스 역할도 함 |
+| reservation | (status, hold_expires_at) | 만료 스케줄러가 1분마다 `WHERE status = 'HOLD' AND hold_expires_at <= :now` 실행 |
+| payment | UNIQUE(tid) | 카카오페이 승인 콜백에서 tid로 조회, 중복 처리 방지 |
+
+**추가하지 않은 것**
+- `time_slot(slot_date)`: 리마인드 메일 스케줄러가 "내일 슬롯"을 찾을 때 쓰지만 하루 한 번 실행이라 추가하지 않아요. 느리다는 측정값이 나오면 추가해요.
+- `reservation(member_id, status)`: 노쇼 횟수 계산과 내 예약 목록에 쓰이지만, 회원 한 명의 예약은 많지 않아 `member_id` 외래키 인덱스로 충분해요. (dev-team 검토에서 노쇼 집계용 인덱스 제안이 있었지만 측정 전이라 보류)
+
+## DB에 두지 않는 것 (Redis)
+| 데이터 | 이유 |
+|---|---|
+| 로그인 세션 | Spring Session + Redis (원칙: 서버 메모리에 사용자 상태 금지) |
+| 대기열 순번 (Sorted Set) | 초당 많은 요청이 몰리는 임시 데이터라 DB에 두면 DB가 먼저 버티지 못함 |
+| 입장 토큰 (TTL) | 일정 시간 뒤 자동 삭제가 필요한 임시 데이터 |
+
+Redis 데이터는 사라져도 예약과 결제 기록은 MySQL에 그대로 남아요.
+
+## 확인할 점 `[가정]`
+1. 요일별 영업 시간과 휴무일을 MVP에서 빼도 되는지
