@@ -1,0 +1,18 @@
+package com.reservation.slot;
+
+import java.util.Optional;
+
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface TimeSlotRepository extends JpaRepository<TimeSlot, Long> {
+
+    // SELECT ... FOR UPDATE: 트랜잭션이 끝날 때까지 이 슬롯 행을 잠가, 같은 슬롯 예약을 한 줄로 세운다 (PLAN.md 5장 비관적 락).
+    // store는 join fetch 하지 않는다: 같이 잠기면 같은 가게의 다른 슬롯 예약까지 줄을 서게 된다
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from TimeSlot s where s.id = :id")
+    Optional<TimeSlot> findByIdForUpdate(@Param("id") Long id);
+}

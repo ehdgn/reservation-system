@@ -41,4 +41,17 @@ public class TimeSlot extends BaseTimeEntity {
 
     @Column(nullable = false)
     private int capacity;
+
+    public TimeSlot(Store store, LocalDate slotDate, LocalTime startTime, int capacity) {
+
+        if (store == null) throw new NullPointerException("가게는 null값 일 수 없습니다.");
+        if (slotDate == null) throw new NullPointerException("날짜는 null값 일 수 없습니다.");
+        if (startTime == null) throw new NullPointerException("시작 시간은 null값 일 수 없습니다.");
+        if (capacity <= 0) throw new IllegalArgumentException("정원은 0보다 커야 합니다: " + capacity);
+
+        this.store = store;
+        this.slotDate = slotDate;
+        this.startTime = startTime;
+        this.capacity = capacity;
+    }
 }

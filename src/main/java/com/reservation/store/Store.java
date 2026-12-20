@@ -14,6 +14,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
@@ -64,4 +65,33 @@ public class Store extends BaseTimeEntity {
 
     @Column(nullable = false)
     private LocalTime bookingOpenTime;
+
+    @Builder
+    private Store(
+            Member owner,
+            String name,
+            String address,
+            String phone,
+            LocalTime openTime,
+            LocalTime closeTime,
+            int slotIntervalMinutes,
+            int defaultCapacity,
+            int maxPartySize,
+            int depositPerPerson,
+            int bookingOpenDaysBefore,
+            LocalTime bookingOpenTime
+    ) {
+        this.owner = owner;
+        this.name = name;
+        this.address = address;
+        this.phone = phone;
+        this.openTime = openTime;
+        this.closeTime = closeTime;
+        this.slotIntervalMinutes = slotIntervalMinutes;
+        this.defaultCapacity = defaultCapacity;
+        this.maxPartySize = maxPartySize;
+        this.depositPerPerson = depositPerPerson;
+        this.bookingOpenDaysBefore = bookingOpenDaysBefore;
+        this.bookingOpenTime = bookingOpenTime;
+    }
 }

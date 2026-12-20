@@ -1,6 +1,7 @@
 package com.reservation.reservation;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 import com.reservation.global.entity.BaseTimeEntity;
 import com.reservation.member.Member;
@@ -55,4 +56,22 @@ public class Reservation extends BaseTimeEntity {
 
     @Column(nullable = false)
     private LocalDateTime holdExpiresAt;
+
+    // 결제 대기 시간 (PLAN.md 4장)
+    public static final int HOLD_MINUTES = 10;
+
+    // 새 예약은 항상 HOLD로 시작하므로 상태를 밖에서 받지 않는다.
+    // 현재 시각은 서비스가 Clock에서 읽어 넘긴다 (테스트에서 시간을 고정할 수 있도록)
+    public static Reservation hold(Member member, TimeSlot timeSlot, int partySize, LocalDateTime now) {
+        if (partySize <= 0) throw new IllegalArgumentException("예약 인원은 1명 이상이어야 합니다: " + partySize);
+
+        Reservation reservation = new Reservation();
+        reservation.member = Objects.requireNonNull(member, "회원은 필수입니다");
+        reservation.timeSlot = Objects.requireNonNull(timeSlot, "슬롯은 필수입니다");
+        reservation.partySize = partySize;
+        reservation.status = ReservationStatus.HOLD;
+        reservation.depositAmount = timeSlot.getStore().getDepositPerPerson() * partySize;
+        reservation.holdExpiresAt = Objects.requireNonNull(now, "현재 시각은 필수입니다").plusMinutes(HOLD_MINUTES);
+        return reservation;
+    }
 }
