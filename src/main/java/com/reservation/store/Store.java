@@ -1,5 +1,7 @@
 package com.reservation.store;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -108,6 +110,11 @@ public class Store extends BaseTimeEntity {
         this.depositPerPerson = depositPerPerson;
         this.bookingOpenDaysBefore = bookingOpenDaysBefore;
         this.bookingOpenTime = bookingOpenTime;
+    }
+
+    // 이 날짜 슬롯의 예약 오픈 시각 = (방문일 - N일)의 오픈 시각. 저장하지 않고 계산한다 (정규화). 몰림 테스트의 기준 시각
+    public LocalDateTime bookingOpensAt(LocalDate slotDate) {
+        return slotDate.minusDays(bookingOpenDaysBefore).atTime(bookingOpenTime);
     }
 
     // 영업 시작부터 간격마다 슬롯을 만들되, 슬롯이 영업 종료 전에 끝나는 것만 (11:00~22:00, 60분 → 11:00 ... 21:00).

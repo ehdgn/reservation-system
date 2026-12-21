@@ -1,15 +1,22 @@
 package com.reservation.reservation;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+// "유효 예약"(CONFIRMED 또는 만료 전 HOLD) 조건은 이 파일에만 둔다. 쿼리마다 조건이 달라지면 화면마다 다른 숫자가 나온다.
+// 기준 시각(:now)은 항상 앱의 Clock에서 받는다 (DB의 NOW()와 섞으면 테스트에서 시간을 고정할 수 없다)
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
 
-    // 유효 예약 = CONFIRMED 또는 만료 전 HOLD (PLAN.md 5장). 만료 스케줄러가 아직 못 치운 HOLD는 자리를 차지하지 않는다.
     // idx_reservations_slot_status (time_slot_id, status) 인덱스를 탄다
     @Query("""
             select coalesce(sum(r.partySize), 0)
@@ -30,6 +37,47 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             group by r.timeSlot.id
             """)
     List<SlotUsage> sumActivePartySizeBySlotIds(@Param("slotIds") List<Long> slotIds, @Param("now") LocalDateTime now);
+
+    // 같은 회원·같은 슬롯에 유효 예약이 이미 있나 (불변식 2). 취소·만료된 예약은 남아 있어야 해서 UNIQUE 제약으로 못 막는다
+    @Query("""
+            select count(r) > 0
+            from Reservation r
+            where r.member.id = :memberId and r.timeSlot.id = :slotId
+              and (r.status = com.reservation.reservation.ReservationStatus.CONFIRMED
+                   or (r.status = com.reservation.reservation.ReservationStatus.HOLD and r.holdExpiresAt > :now))
+            """)
+    boolean existsActiveByMemberAndSlot(@Param("memberId") Long memberId, @Param("slotId") Long slotId,
+                                        @Param("now") LocalDateTime now);
+
+    // 조건부 UPDATE: 지금 상태가 :from일 때만 바꾼다. 바뀐 행이 0이면 다른 요청이 먼저 바꾼 것 (PLAN.md 4장 전이표).
+    // HOLD는 만료 전일 때만 바꿀 수 있다 → 만료와 동시에 들어온 요청도 안전하다.
+    // 벌크 UPDATE는 JPA의 수정 시각 자동 기록(@LastModifiedDate)을 거치지 않으므로 updatedAt을 직접 넣는다
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Reservation r
+            set r.status = :to, r.updatedAt = :now
+            where r.id = :id and r.status = :from
+              and (r.status <> com.reservation.reservation.ReservationStatus.HOLD or r.holdExpiresAt > :now)
+            """)
+    int changeStatus(@Param("id") Long id, @Param("from") ReservationStatus from, @Param("to") ReservationStatus to,
+                     @Param("now") LocalDateTime now);
+
+    // 상세 조회·상태 변경용. 슬롯·가게를 한 번에 가져와 권한 확인 때 추가 쿼리가 나가지 않게 한다
+    @Query("select r from Reservation r join fetch r.timeSlot s join fetch s.store where r.id = :id")
+    Optional<Reservation> findWithSlotAndStore(@Param("id") Long id);
+
+    // 내 예약 목록. 응답에 슬롯·가게 정보가 필요해서 같이 가져온다 (예약마다 따로 조회하는 N+1 방지)
+    @EntityGraph(attributePaths = {"timeSlot", "timeSlot.store"})
+    Page<Reservation> findByMemberId(Long memberId, Pageable pageable);
+
+    // 가게의 날짜별 예약 현황 (사장님이 방문·노쇼 처리할 때 보는 목록)
+    @Query("""
+            select r from Reservation r
+            join fetch r.timeSlot s join fetch r.member
+            where s.store.id = :storeId and s.slotDate = :date
+            order by s.startTime, r.id
+            """)
+    List<Reservation> findByStoreAndDate(@Param("storeId") Long storeId, @Param("date") LocalDate date);
 
     interface SlotUsage {
         Long getSlotId();

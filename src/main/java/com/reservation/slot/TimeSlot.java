@@ -1,6 +1,7 @@
 package com.reservation.slot;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 import com.reservation.global.entity.BaseTimeEntity;
@@ -52,6 +53,16 @@ public class TimeSlot extends BaseTimeEntity {
         this.store = store;
         this.slotDate = slotDate;
         this.startTime = startTime;
+        this.capacity = capacity;
+    }
+
+    public LocalDateTime startsAt() {
+        return slotDate.atTime(startTime);
+    }
+
+    // "현재 유효 예약 인원보다 작게 못 줄임"은 DB를 봐야 알 수 있어 서비스가 슬롯 락 안에서 확인한다. 여기서는 절대 규칙만
+    public void changeCapacity(int capacity) {
+        if (capacity <= 0) throw new IllegalArgumentException("정원은 0보다 커야 합니다: " + capacity);
         this.capacity = capacity;
     }
 }

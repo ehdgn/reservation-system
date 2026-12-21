@@ -74,4 +74,12 @@ public class Reservation extends BaseTimeEntity {
         reservation.holdExpiresAt = Objects.requireNonNull(now, "현재 시각은 필수입니다").plusMinutes(HOLD_MINUTES);
         return reservation;
     }
+
+    // 만료 스케줄러가 아직 치우지 않았어도, 만료 시각이 지난 HOLD는 EXPIRED로 본다 (유효 예약 정의와 같은 기준)
+    public ReservationStatus effectiveStatus(LocalDateTime now) {
+        if (status == ReservationStatus.HOLD && !holdExpiresAt.isAfter(now)) {
+            return ReservationStatus.EXPIRED;
+        }
+        return status;
+    }
 }

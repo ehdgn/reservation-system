@@ -1,39 +1,41 @@
 package com.reservation.store;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.reservation.ApiTestSupport;
+import com.reservation.global.error.BusinessException;
+import com.reservation.global.error.ErrorCode;
 import com.reservation.member.Role;
 import com.reservation.reservation.ReservationService;
+import com.reservation.slot.CreateSlotsRequest;
+import com.reservation.slot.SlotService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.ResultActions;
-import tools.jackson.databind.json.JsonMapper;
 
 class StoreSlotApiTest extends ApiTestSupport {
-
-    private static final String STORE_JSON = """
-            {"name":"테스트 식당","address":"서울","phone":"02-000-0000",
-             "openTime":"11:00","closeTime":"22:00","slotIntervalMinutes":60,
-             "defaultCapacity":20,"maxPartySize":6,"depositPerPerson":5000,
-             "bookingOpenDaysBefore":14,"bookingOpenTime":"10:00"}
-            """;
 
     // 앱의 Clock(Asia/Seoul)과 같은 기준으로 날짜를 잡는다. CI 서버는 UTC라 날짜가 하루 다를 수 있음
     private final LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
 
     @Autowired ReservationService reservationService;
-    @Autowired JsonMapper jsonMapper;
+    @Autowired SlotService slotService;
 
     @Test
     void owner_creates_store_and_anyone_can_read_it() throws Exception {
@@ -82,11 +84,52 @@ class StoreSlotApiTest extends ApiTestSupport {
     void creating_slots_twice_does_not_duplicate() throws Exception {
         Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
         long storeId = createStore(owner);
-        String twoDays = slotsJson(today.plusDays(7), today.plusDays(8));
 
         // 11:00~22:00, 60분 간격 → 하루 11개 × 2일
-        createSlots(owner, storeId, twoDays).andExpect(status().isCreated()).andExpect(jsonPath("$.created").value(22));
-        createSlots(owner, storeId, twoDays).andExpect(status().isCreated()).andExpect(jsonPath("$.created").value(0));
+        createSlots(owner, storeId, today.plusDays(7), today.plusDays(8))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.created").value(22));
+        createSlots(owner, storeId, today.plusDays(7), today.plusDays(8))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.created").value(0));
+    }
+
+    // 같은 기간을 동시에 요청하면 "이미 있는 슬롯" 확인을 둘 다 통과할 수 있다. 500이 아니라 409로 끝나고, 슬롯은 한 벌만 생겨야 한다
+    @Test
+    void concurrent_slot_creation_never_fails_with_500_or_duplicates() throws Exception {
+        signUp("owner@test.com", Role.OWNER);
+        Cookie owner = login("owner@test.com", PASSWORD);
+        long storeId = createStore(owner);
+        long ownerId = jdbcTemplate.queryForObject("SELECT id FROM members WHERE email = 'owner@test.com'", Long.class);
+        CreateSlotsRequest request = new CreateSlotsRequest(today.plusDays(7), today.plusDays(8));
+
+        int threads = 5;
+        AtomicInteger created = new AtomicInteger();
+        AtomicInteger alreadyExists = new AtomicInteger();
+        Queue<Throwable> unexpected = new ConcurrentLinkedQueue<>();
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threads);
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        for (int i = 0; i < threads; i++) {
+            pool.submit(() -> {
+                try {
+                    start.await();
+                    created.addAndGet(slotService.createSlots(ownerId, storeId, request));
+                } catch (BusinessException e) {
+                    if (e.getErrorCode() == ErrorCode.SLOT_ALREADY_EXISTS) alreadyExists.incrementAndGet();
+                    else unexpected.add(e);
+                } catch (Throwable e) {
+                    unexpected.add(e);
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+        start.countDown();
+        assertThat(done.await(30, TimeUnit.SECONDS)).isTrue();
+        pool.shutdown();
+
+        assertThat(unexpected).as("500이 될 예상 못 한 예외").isEmpty();
+        assertThat(created.get()).as("만들어진 슬롯 합계").isEqualTo(22);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM time_slots", Integer.class)).isEqualTo(22);
     }
 
     // 사장님 역할이어도 남의 가게는 안 된다 (리소스 소유자 확인)
@@ -96,7 +139,7 @@ class StoreSlotApiTest extends ApiTestSupport {
         long storeId = createStore(owner);
         Cookie otherOwner = signUpAndLogin("other@test.com", Role.OWNER);
 
-        createSlots(otherOwner, storeId, slotsJson(today.plusDays(7), today.plusDays(7)))
+        createSlots(otherOwner, storeId, today.plusDays(7), today.plusDays(7))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
     }
@@ -106,7 +149,7 @@ class StoreSlotApiTest extends ApiTestSupport {
         Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
         long storeId = createStore(owner);
 
-        createSlots(owner, storeId, slotsJson(today.minusDays(1), today))
+        createSlots(owner, storeId, today.minusDays(1), today)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
     }
@@ -116,19 +159,16 @@ class StoreSlotApiTest extends ApiTestSupport {
         Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
         long storeId = createStore(owner);
         LocalDate date = today.plusDays(7);
-        createSlots(owner, storeId, slotsJson(date, date));
+        createSlots(owner, storeId, date, date);
 
-        String slotsBody = mockMvc.perform(get("/api/v1/stores/" + storeId + "/slots").param("date", date.toString()))
+        mockMvc.perform(get("/api/v1/stores/" + storeId + "/slots").param("date", date.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(11))
                 .andExpect(jsonPath("$[0].startTime").value("11:00:00"))
-                .andExpect(jsonPath("$[0].remaining").value(20))
-                .andReturn().getResponse().getContentAsString();
-        long firstSlotId = jsonMapper.readTree(slotsBody).get(0).get("id").asLong();
+                .andExpect(jsonPath("$[0].remaining").value(20));
 
-        long customerId = jsonMapper.readTree(signUp("customer@test.com", Role.CUSTOMER).getResponse().getContentAsString())
-                .get("id").asLong();
-        reservationService.hold(customerId, firstSlotId, 2);
+        long customerId = idOf(signUp("customer@test.com", Role.CUSTOMER));
+        reservationService.hold(customerId, slotId(storeId, date, 0), 2);
 
         mockMvc.perform(get("/api/v1/stores/" + storeId + "/slots").param("date", date.toString()))
                 .andExpect(jsonPath("$[0].remaining").value(18))
@@ -140,25 +180,5 @@ class StoreSlotApiTest extends ApiTestSupport {
         mockMvc.perform(get("/api/v1/stores/999999/slots").param("date", today.toString()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("RESOURCE_NOT_FOUND"));
-    }
-
-    private long createStore(Cookie owner) throws Exception {
-        String body = mockMvc.perform(post("/api/v1/stores").cookie(owner).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content(STORE_JSON))
-                .andExpect(status().isCreated())
-                .andExpect(header().exists("Location"))
-                .andReturn().getResponse().getContentAsString();
-        return jsonMapper.readTree(body).get("id").asLong();
-    }
-
-    private ResultActions createSlots(Cookie owner, long storeId, String json) throws Exception {
-        return mockMvc.perform(post("/api/v1/stores/" + storeId + "/slots").cookie(owner).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(json));
-    }
-
-    private String slotsJson(LocalDate from, LocalDate to) {
-        return """
-                {"from":"%s","to":"%s"}
-                """.formatted(from, to);
     }
 }

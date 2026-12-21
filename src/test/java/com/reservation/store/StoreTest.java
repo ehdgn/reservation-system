@@ -39,6 +39,14 @@ class StoreTest {
     }
 
     @Test
+    void booking_opens_n_days_before_at_configured_time() {
+        Store store = store(LocalTime.of(11, 0), LocalTime.of(22, 0), 60); // 14일 전 10:00 오픈
+
+        assertThat(store.bookingOpensAt(java.time.LocalDate.of(2027, 3, 8)))
+                .isEqualTo(java.time.LocalDateTime.of(2027, 2, 22, 10, 0));
+    }
+
+    @Test
     void opening_must_be_before_closing() {
         assertThatThrownBy(() -> store(LocalTime.of(22, 0), LocalTime.of(11, 0), 60))
                 .isInstanceOf(IllegalArgumentException.class);

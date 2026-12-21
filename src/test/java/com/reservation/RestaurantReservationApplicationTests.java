@@ -5,21 +5,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.web.servlet.MockMvc;
 
-// 앱이 실제 MySQL·Redis로 뜨는지 확인. 컨텍스트가 뜨면 Flyway 마이그레이션과 엔티티-테이블 일치 검사(ddl-auto=validate)도 통과한 것
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@AutoConfigureMockMvc
-class RestaurantReservationApplicationTests {
-
-	@Autowired
-	MockMvc mockMvc;
+// 앱이 실제 MySQL·Redis로 뜨는지 확인. 컨텍스트가 뜨면 Flyway 마이그레이션과 엔티티-테이블 일치 검사(ddl-auto=validate)도 통과한 것.
+// ApiTestSupport를 상속해 다른 API 테스트와 같은 Spring 컨텍스트(컨테이너)를 공유한다 → 테스트 시간 절약
+class RestaurantReservationApplicationTests extends ApiTestSupport {
 
 	@Test
 	void health_shows_db_and_redis_up_without_login() throws Exception {

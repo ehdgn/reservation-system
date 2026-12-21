@@ -11,6 +11,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,6 +34,15 @@ public class SlotController {
                                        @PathVariable Long storeId,
                                        @Valid @RequestBody CreateSlotsRequest request) {
         return Map.of("created", slotService.createSlots(loginMember.getId(), storeId, request));
+    }
+
+    // 사장님만 (SecurityConfig), 그중에서도 해당 가게 사장님만 (서비스)
+    @PatchMapping("/{slotId}")
+    public SlotResponse changeCapacity(@AuthenticationPrincipal LoginMember loginMember,
+                                       @PathVariable Long storeId,
+                                       @PathVariable Long slotId,
+                                       @Valid @RequestBody ChangeCapacityRequest request) {
+        return slotService.changeCapacity(loginMember.getId(), storeId, slotId, request.capacity());
     }
 
     @GetMapping

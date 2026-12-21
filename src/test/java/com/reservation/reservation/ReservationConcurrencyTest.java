@@ -16,6 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.reservation.ReservationInvariants;
 import com.reservation.TestcontainersConfiguration;
 import com.reservation.global.error.BusinessException;
 import com.reservation.global.error.ErrorCode;
@@ -44,15 +45,6 @@ class ReservationConcurrencyTest {
     private static final int CAPACITY = 5;
     private static final int REQUESTS = 100;
 
-    // 불변식: 모든 슬롯에서 유효 예약 인원 합계 <= 정원. 결과가 0행이어야 "초과 예약 0건" (docs/ERD.md)
-    private static final String OVERBOOKED_SLOTS_SQL = """
-            SELECT s.id, s.capacity, SUM(r.party_size) AS used
-            FROM time_slots s
-            JOIN reservations r ON r.time_slot_id = s.id
-            WHERE r.status = 'CONFIRMED' OR (r.status = 'HOLD' AND r.hold_expires_at > ?)
-            GROUP BY s.id, s.capacity
-            HAVING SUM(r.party_size) > s.capacity
-            """;
 
     @Autowired ReservationService reservationService;
     @Autowired ReservationRepository reservationRepository;
@@ -105,7 +97,7 @@ class ReservationConcurrencyTest {
         assertThat(done.await(60, TimeUnit.SECONDS)).as("모든 요청이 60초 안에 끝나야 함").isTrue();
         pool.shutdown();
 
-        List<Map<String, Object>> overbooked = jdbcTemplate.queryForList(OVERBOOKED_SLOTS_SQL, LocalDateTime.now());
+        List<Map<String, Object>> overbooked = ReservationInvariants.overbookedSlots(jdbcTemplate, LocalDateTime.now());
         System.out.printf("[동시성] 성공=%d, 마감 거절=%d, 예상 못 한 예외=%d, 초과 예약 슬롯=%s%n",
                 success.get(), slotFull.get(), unexpected.size(), overbooked);
 
@@ -113,6 +105,46 @@ class ReservationConcurrencyTest {
         assertThat(overbooked).as("초과 예약된 슬롯 (불변식 위반)").isEmpty();
         assertThat(success.get()).as("정원만큼만 성공").isEqualTo(CAPACITY);
         assertThat(slotFull.get()).as("나머지는 마감으로 거절").isEqualTo(REQUESTS - CAPACITY);
+    }
+
+    // 같은 회원이 같은 슬롯을 동시에 10번 눌러도 유효 예약은 1건이어야 한다 (불변식 2).
+    // 위 테스트는 회원이 모두 달라서 이 경우를 잡지 못한다 (4주차 중간점검 QA 지적)
+    @Test
+    void same_member_concurrent_holds_create_only_one() throws Exception {
+        Long slotId = createSlot(CAPACITY).getId();
+        Long memberId = createCustomers(1).get(0);
+        int threads = 10;
+
+        AtomicInteger success = new AtomicInteger();
+        AtomicInteger duplicate = new AtomicInteger();
+        Queue<Throwable> unexpected = new ConcurrentLinkedQueue<>();
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threads);
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        for (int i = 0; i < threads; i++) {
+            pool.submit(() -> {
+                try {
+                    start.await();
+                    reservationService.hold(memberId, slotId, 1);
+                    success.incrementAndGet();
+                } catch (BusinessException e) {
+                    if (e.getErrorCode() == ErrorCode.DUPLICATE_RESERVATION) duplicate.incrementAndGet();
+                    else unexpected.add(e);
+                } catch (Throwable e) {
+                    unexpected.add(e);
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+        start.countDown();
+        assertThat(done.await(60, TimeUnit.SECONDS)).isTrue();
+        pool.shutdown();
+
+        assertThat(unexpected).as("예상 못 한 예외").isEmpty();
+        assertThat(success.get()).as("한 건만 성공").isEqualTo(1);
+        assertThat(duplicate.get()).isEqualTo(threads - 1);
+        ReservationInvariants.assertHold(jdbcTemplate, LocalDateTime.now());
     }
 
     private TimeSlot createSlot(int capacity) {

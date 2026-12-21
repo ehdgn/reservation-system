@@ -21,7 +21,16 @@ public enum ErrorCode {
     EMAIL_DUPLICATED(HttpStatus.CONFLICT, "이미 가입된 이메일입니다."),
 
     // 예약
-    SLOT_FULL(HttpStatus.CONFLICT, "남은 자리가 부족합니다.");
+    SLOT_FULL(HttpStatus.CONFLICT, "남은 자리가 부족합니다."),
+    PARTY_SIZE_EXCEEDED(HttpStatus.BAD_REQUEST, "한 번에 예약할 수 있는 인원을 넘었습니다."),
+    BOOKING_NOT_OPEN(HttpStatus.CONFLICT, "아직 예약이 열리지 않았습니다."),
+    SLOT_CLOSED(HttpStatus.CONFLICT, "이미 시작된 시간대는 예약할 수 없습니다."),
+    DUPLICATE_RESERVATION(HttpStatus.CONFLICT, "이미 이 시간대에 예약이 있습니다."),
+    INVALID_STATUS_TRANSITION(HttpStatus.CONFLICT, "지금 상태에서는 이 변경을 할 수 없습니다."),
+
+    // 슬롯
+    CAPACITY_BELOW_RESERVED(HttpStatus.CONFLICT, "이미 예약된 인원보다 정원을 작게 줄일 수 없습니다."),
+    SLOT_ALREADY_EXISTS(HttpStatus.CONFLICT, "같은 시간대 슬롯이 이미 있습니다.");
 
     private final HttpStatus status;
     private final String message;

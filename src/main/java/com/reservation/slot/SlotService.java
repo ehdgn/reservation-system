@@ -17,6 +17,7 @@ import com.reservation.reservation.ReservationRepository;
 import com.reservation.store.Store;
 import com.reservation.store.StoreRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,9 +68,33 @@ public class SlotService {
                 }
             }
         }
-        // shortcut: 같은 기간을 동시에 두 번 요청하면 UNIQUE 제약 위반이 500으로 나간다. 사장님 혼자 쓰는 기능이라 드묾. 문제가 되면 409로 변환
-        timeSlotRepository.saveAll(newSlots);
+        try {
+            timeSlotRepository.saveAll(newSlots);
+        } catch (DataIntegrityViolationException e) {
+            // 같은 기간을 동시에 두 번 요청하면 위의 "이미 있는 슬롯" 확인을 둘 다 통과한다. 최종 방어선은 DB의 UNIQUE 제약 → 500 대신 409
+            throw new BusinessException(ErrorCode.SLOT_ALREADY_EXISTS, "가게 " + storeId + ", " + request.from() + "~" + request.to());
+        }
         return newSlots.size();
+    }
+
+    // 정원을 줄이면 초과 예약이 생길 수 있어 예약 생성과 같은 슬롯 락을 잡는다 (PLAN.md 4장 전이표: "정원을 줄이는 작업"은 락 필요).
+    // 락이 없으면 "유효 인원 확인 → 정원 변경" 사이에 예약이 끼어들 수 있다
+    @Transactional
+    public SlotResponse changeCapacity(Long ownerId, Long storeId, Long slotId, int capacity) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        TimeSlot slot = timeSlotRepository.findByIdForUpdate(slotId)
+                .filter(s -> s.getStore().getId().equals(storeId))
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "가게 " + storeId + "의 슬롯 " + slotId));
+        if (!slot.getStore().getOwner().getId().equals(ownerId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "가게 " + storeId + "의 사장님이 아닙니다");
+        }
+
+        long used = reservationRepository.sumActivePartySize(slotId, now);
+        if (capacity < used) {
+            throw new BusinessException(ErrorCode.CAPACITY_BELOW_RESERVED, "유효 예약 " + used + "명, 요청 정원 " + capacity);
+        }
+        slot.changeCapacity(capacity);
+        return new SlotResponse(slot.getId(), slot.getSlotDate(), slot.getStartTime(), capacity, (int) (capacity - used));
     }
 
     @Transactional(readOnly = true)
