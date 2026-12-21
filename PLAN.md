@@ -204,7 +204,7 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
 | 2 | 동시성 테스트 틀 | `ReservationService.hold()` 최소 구현, 100스레드 동시 예약 테스트(Testcontainers), 불변식 검증 SQL, "락 없음" 실패 확인 → 비관적 락으로 통과 |
 | 3 | 기본 기능 ① | 회원·로그인(Spring Session), 가게, 슬롯 ✅ |
 | 4 | 기본 기능 ② | 예약 생성(중복·오픈 시각·최대 인원·지난 슬롯 검사), 상세·내 예약·가게 현황, 상태 변경(전이표 전체 테스트), 정원 변경(슬롯 락 + 동시성 테스트), 불변식 검사 도우미, 슬롯 동시 생성 409. **미룸:** 대기열 토큰(6주차), API 문서(여유 시 또는 10주차) |
-| 5 | 락 비교 | 4종 측정 + 2종 확인 → 표 + 블로그 글 1편. **k6로 "적용 전" 기준 수치를 이때 먼저 측정** (9주차에 비교할 기준) |
+| 5 | 락 비교 | 4종 측정 + 2종 확인, k6 "적용 전" 기준 측정 ✅ → [docs/lock-comparison.md](docs/lock-comparison.md). 블로그 글은 남음 |
 | 6 | 대기열 | Redis 대기열, 입장 토큰 |
 | 7–8 | 노쇼 방지 | 카카오페이 결제·취소 연동(`PaymentClient` + stub), 승인·만료 경합 처리, 자동 만료 스케줄러, 패널티. 리마인드 메일은 **선택** |
 | 9 | 부하 테스트 | 예약 오픈 시각 기준 k6 시나리오, 대기열 전/후 비교 그래프, 실행 후 불변식 검증 |
@@ -280,3 +280,9 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
   - 불변식 SQL을 `ReservationInvariants`로 모아 모든 동시성 테스트에서 사용
   - 슬롯 동시 생성은 UNIQUE 위반을 409 `SLOT_ALREADY_EXISTS`로 변환 (3주차 shortcut 해결)
   - 벌크 UPDATE는 JPA 수정 시각 자동 기록을 거치지 않아 `updatedAt`을 쿼리에서 직접 갱신
+- 2026-12-21: 5주차 락 비교·k6 기준 측정 ([docs/lock-comparison.md](docs/lock-comparison.md))
+  - 비교 코드는 테스트에만(`LockComparisonBenchmark`, `./gradlew lockBenchmark`, 평소 테스트·CI에서 제외). Redisson은 테스트 의존성으로만 추가 (사용자 승인)
+  - 인기 슬롯 1000건: 비관적 락 115 TPS, 카운터 121(+5%), Redis 락 76, 낙관적 락 49(MySQL 외래키 공유 락 때문에 데드락 다발). 커넥션 풀 10
+  - **결정: 비관적 락 유지, 카운터 칸 도입 안 함.** 5% 차이로는 반정규화 유지 비용(취소·만료마다 감소)을 정당화 못 함. 몰림 자체는 6주차 대기열로
+  - k6 기준(Docker grafana/k6): 동시 1000명 → 예약 p95 2.52s, 5xx 0, 초과 예약 0. 9주차 비교 기준
+  - 발견: 같은 SESSION으로 동시 로그인 시 500 (Spring Session 세션 ID 변경 경합). 수정 과제로 남김

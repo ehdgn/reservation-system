@@ -44,11 +44,29 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
 	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
 	testImplementation 'org.testcontainers:testcontainers-mysql'
+	// 5주차 락 비교 실험 전용. 운영 코드는 DB 비관적 락을 쓰므로 테스트에만 둔다 (2026-12-21 사용자 승인)
+	testImplementation 'org.redisson:redisson:4.9.0'
 	testCompileOnly 'org.projectlombok:lombok'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	testAnnotationProcessor 'org.projectlombok:lombok'
 }
 
+// 락 비교 측정은 몇 분 걸리고 결과가 PC 성능에 따라 달라서 평소 테스트·CI에서는 뺀다.
+// 실행: ./gradlew lockBenchmark → build/reports/lock-comparison.md
 tasks.named('test') {
-	useJUnitPlatform()
+	useJUnitPlatform {
+		excludeTags 'benchmark'
+	}
+}
+
+tasks.register('lockBenchmark', Test) {
+	description = '락 방식별 정합성·처리량 비교 (PLAN.md 5장)'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform {
+		includeTags 'benchmark'
+	}
+	testLogging.showStandardStreams = true
+	outputs.upToDateWhen { false }
 }
