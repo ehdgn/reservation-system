@@ -1,0 +1,5 @@
+# 테스트에서는 예약 작업이 저절로 돌지 않게 끈다. 테스트가 원하는 시각에 직접 부른다.
+# (classpath:/config/ 의 설정은 src/main의 application.yml을 대체하지 않고 겹치는 값만 덮어쓴다)
+schedule:
+  expire-holds: "-"
+  finish-payments: "-"

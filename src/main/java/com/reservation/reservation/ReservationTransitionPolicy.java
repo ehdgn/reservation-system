@@ -6,7 +6,7 @@ import com.reservation.global.error.BusinessException;
 import com.reservation.global.error.ErrorCode;
 
 // PLAN.md 4장 "예약 상태 전이표"를 코드로 옮긴 것. API로 바꿀 수 있는 전이만 다룬다
-// (HOLD→CONFIRMED는 결제 승인, HOLD→EXPIRED는 스케줄러가 7주차에 맡는다).
+// (HOLD→CONFIRMED는 ReservationService.confirmPaid, HOLD→EXPIRED는 expireHolds가 맡는다).
 // 확인 순서: ① 누가(권한, 403) → ② 어떤 상태에서(409) → ③ 언제(409)
 final class ReservationTransitionPolicy {
 
@@ -18,7 +18,7 @@ final class ReservationTransitionPolicy {
                       LocalDateTime now, LocalDateTime slotStartsAt) {
         switch (target) {
             case CANCELED -> {
-                // 손님 본인만. 결제 전(HOLD)이든 후(CONFIRMED)든 슬롯 시작 전이면 취소 가능 (환불 금액은 7주차 결제에서)
+                // 손님 본인만. 결제 전(HOLD)이든 후(CONFIRMED)든 슬롯 시작 전이면 취소 가능 (환불 금액은 RefundPolicy)
                 requireActor(isCustomer, "예약한 손님만 취소할 수 있습니다");
                 requireFrom(current, target, ReservationStatus.HOLD, ReservationStatus.CONFIRMED);
                 if (!now.isBefore(slotStartsAt)) {

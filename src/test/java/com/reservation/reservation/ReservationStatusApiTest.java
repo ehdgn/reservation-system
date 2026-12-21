@@ -146,7 +146,7 @@ class ReservationStatusApiTest extends ApiTestSupport {
         assertThat(statusInDb()).isIn("VISITED", "NO_SHOW");
     }
 
-    // CONFIRMED는 7주차 결제 승인으로만 만들어지므로, 지금은 DB를 직접 바꿔 시작 상태를 만든다
+    // 전이표만 검사하려고 결제를 거치지 않고 DB를 직접 바꿔 시작 상태를 만든다 (결제 흐름은 PaymentApiTest)
     private void putInState(String initial, LocalDateTime actionTime) {
         switch (initial) {
             case "HOLD" -> setRow("HOLD", actionTime.plusMinutes(5));

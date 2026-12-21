@@ -35,6 +35,9 @@ services:
       DB_USERNAME: reservation
       DB_PASSWORD: reservation
       REDIS_HOST: redis
+      # 같은 폴더의 .env 파일에서 읽는다 (.env는 커밋하지 않음)
+      KAKAOPAY_SECRET_KEY: ${KAKAOPAY_SECRET_KEY:-}
+      KAKAOPAY_BASE_URL: ${KAKAOPAY_BASE_URL:-https://open-api.kakaopay.com}
     ports:
       - "8080:8080"
     depends_on:

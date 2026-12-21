@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -12,6 +13,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 // "유효 예약"(CONFIRMED 또는 만료 전 HOLD) 조건은 이 파일에만 둔다. 쿼리마다 조건이 달라지면 화면마다 다른 숫자가 나온다.
 // 기준 시각(:now)은 항상 앱의 Clock에서 받는다 (DB의 NOW()와 섞으면 테스트에서 시간을 고정할 수 없다)
@@ -61,6 +63,25 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             """)
     int changeStatus(@Param("id") Long id, @Param("from") ReservationStatus from, @Param("to") ReservationStatus to,
                      @Param("now") LocalDateTime now);
+
+    // 만료 대상 찾기와 바꾸기를 나눈 이유: 한 번에 "만료된 HOLD 전부 UPDATE"를 하면 인덱스 범위를 잠가,
+    // 같은 행을 PK로 잠그는 결제 승인과 락 순서가 엇갈려 데드락이 날 수 있다. idx_reservations_status_expires를 탄다
+    @Query("""
+            select r.id from Reservation r
+            where r.status = com.reservation.reservation.ReservationStatus.HOLD and r.holdExpiresAt <= :now
+            order by r.holdExpiresAt
+            """)
+    List<Long> findExpiredHoldIds(@Param("now") LocalDateTime now, Limit limit);
+
+    // changeStatus와 반대 조건(만료 시각이 지남)이라, 같은 순간에 결제 승인과 만료가 둘 다 성공할 수 없다
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Reservation r
+            set r.status = com.reservation.reservation.ReservationStatus.EXPIRED, r.updatedAt = :now
+            where r.id = :id and r.status = com.reservation.reservation.ReservationStatus.HOLD and r.holdExpiresAt <= :now
+            """)
+    int expireHold(@Param("id") Long id, @Param("now") LocalDateTime now);
 
     // 상세 조회·상태 변경용. 슬롯·가게를 한 번에 가져와 권한 확인 때 추가 쿼리가 나가지 않게 한다
     @Query("select r from Reservation r join fetch r.timeSlot s join fetch s.store where r.id = :id")

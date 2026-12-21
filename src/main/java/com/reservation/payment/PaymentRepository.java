@@ -1,0 +1,72 @@
+package com.reservation.payment;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.data.domain.Limit;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
+
+// 결제 상태도 예약처럼 조건부 UPDATE로만 바꾼다. 바뀐 행이 1이면 "내가 맡았다", 0이면 다른 요청·서버가 먼저 처리한 것.
+// @Transactional: 외부 호출 사이사이에 짧게 하나씩 커밋하기 위함. 바깥 트랜잭션이 있으면 거기에 참여한다
+public interface PaymentRepository extends JpaRepository<Payment, Long> {
+
+    @Query("select p from Payment p join fetch p.reservation where p.orderId = :orderId")
+    Optional<Payment> findByOrderId(@Param("orderId") String orderId);
+
+    Optional<Payment> findByReservationIdAndStatus(Long reservationId, PaymentStatus status);
+
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Payment p set p.status = :to, p.updatedAt = :now where p.id = :id and p.status = :from")
+    int changeStatus(@Param("id") Long id, @Param("from") PaymentStatus from, @Param("to") PaymentStatus to,
+                     @Param("now") LocalDateTime now);
+
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Payment p
+            set p.status = com.reservation.payment.PaymentStatus.APPROVED, p.approvedAt = :approvedAt, p.updatedAt = :now
+            where p.id = :id and p.status = com.reservation.payment.PaymentStatus.APPROVING
+            """)
+    int markApproved(@Param("id") Long id, @Param("approvedAt") LocalDateTime approvedAt, @Param("now") LocalDateTime now);
+
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Payment p
+            set p.status = com.reservation.payment.PaymentStatus.REFUND_PENDING, p.refundAmount = :refundAmount, p.updatedAt = :now
+            where p.id = :id and p.status = com.reservation.payment.PaymentStatus.APPROVED
+            """)
+    int requestRefund(@Param("id") Long id, @Param("refundAmount") int refundAmount, @Param("now") LocalDateTime now);
+
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Payment p
+            set p.status = :to, p.canceledAmount = p.refundAmount, p.canceledAt = :now, p.updatedAt = :now
+            where p.id = :id and p.status = com.reservation.payment.PaymentStatus.REFUNDING
+            """)
+    int markRefunded(@Param("id") Long id, @Param("to") PaymentStatus to, @Param("now") LocalDateTime now);
+
+    // 처리하다 멈춘 결제를 이어받는다. updatedAt을 지금으로 바꿔 다른 서버가 동시에 이어받지 못하게 한다
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Payment p set p.updatedAt = :now where p.id = :id and p.status = :status and p.updatedAt <= :staleBefore")
+    int claimStale(@Param("id") Long id, @Param("status") PaymentStatus status,
+                   @Param("staleBefore") LocalDateTime staleBefore, @Param("now") LocalDateTime now);
+
+    // 뒤처리할 결제: 환불 대기, 또는 승인·환불 도중 멈춘 것. idx_payments_status_updated 인덱스를 위한 조건
+    @Query("""
+            select p from Payment p
+            where p.status = com.reservation.payment.PaymentStatus.REFUND_PENDING
+               or (p.status in (com.reservation.payment.PaymentStatus.APPROVING, com.reservation.payment.PaymentStatus.REFUNDING)
+                   and p.updatedAt <= :staleBefore)
+            order by p.updatedAt
+            """)
+    List<Payment> findUnfinished(@Param("staleBefore") LocalDateTime staleBefore, Limit limit);
+}

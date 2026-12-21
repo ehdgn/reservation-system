@@ -28,6 +28,9 @@ public enum ErrorCode {
     DUPLICATE_RESERVATION(HttpStatus.CONFLICT, "이미 이 시간대에 예약이 있습니다."),
     INVALID_STATUS_TRANSITION(HttpStatus.CONFLICT, "지금 상태에서는 이 변경을 할 수 없습니다."),
 
+    // 결제
+    PAYMENT_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "결제 서비스에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."),
+
     // 대기열
     QUEUE_PASS_REQUIRED(HttpStatus.TOO_MANY_REQUESTS, "대기열에서 순서를 기다린 뒤 예약할 수 있습니다."),
 

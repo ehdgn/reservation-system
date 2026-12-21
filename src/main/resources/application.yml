@@ -25,6 +25,17 @@ queue:
   admit-per-second: 50 # 인기 슬롯 하나의 측정 처리량이 115 TPS(5주차)라 절반 이하로 잡았다. 9주차 부하 테스트로 조정
   pass-ttl: 5m         # 입장 후 예약을 마칠 시간. 오픈 직전 입장을 멈추는 시간이기도 하다 (queue.lua)
 
+# 카카오페이 단건결제. TC0ONETIME은 카카오페이가 공개한 테스트용 가맹점 코드 (실제 돈이 움직이지 않음)
+kakaopay:
+  base-url: ${KAKAOPAY_BASE_URL:https://open-api.kakaopay.com}
+  cid: ${KAKAOPAY_CID:TC0ONETIME}
+  secret-key: ${KAKAOPAY_SECRET_KEY:} # 비어 있으면 앱은 켜지고 결제 준비만 502로 실패한다
+  callback-base-url: ${APP_BASE_URL:http://localhost:8080} # 결제 후 손님 브라우저가 돌아올 주소
+
+schedule:
+  expire-holds: "0 * * * * *"       # 매분
+  finish-payments: "*/10 * * * * *" # 10초마다
+
 management:
   endpoints:
     web:

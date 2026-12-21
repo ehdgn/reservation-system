@@ -9,17 +9,25 @@ import com.reservation.global.error.BusinessException;
 import com.reservation.global.error.ErrorCode;
 import com.reservation.member.Member;
 import com.reservation.member.MemberRepository;
+import com.reservation.payment.Payment;
+import com.reservation.payment.PaymentRepository;
+import com.reservation.payment.PaymentStatus;
+import com.reservation.payment.RefundPolicy;
 import com.reservation.slot.TimeSlot;
 import com.reservation.slot.TimeSlotRepository;
 import com.reservation.store.Store;
 import com.reservation.store.StoreRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 예약 상태를 바꾸는 쓰기는 모두 이 서비스를 거친다 (CLAUDE.md: 쓰기는 한 곳에서)
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ReservationService {
@@ -28,6 +36,7 @@ public class ReservationService {
     private final TimeSlotRepository timeSlotRepository;
     private final MemberRepository memberRepository;
     private final StoreRepository storeRepository;
+    private final PaymentRepository paymentRepository;
     private final Clock clock;
 
     @Transactional
@@ -114,8 +123,58 @@ public class ReservationService {
         if (updated == 0) {
             throw new BusinessException(ErrorCode.INVALID_STATUS_TRANSITION, "다른 요청이 먼저 상태를 바꿨습니다");
         }
+        // 예약 취소와 "환불할 것" 기록을 한 트랜잭션에 묶는다. 카카오페이 호출은 PaymentService.finishPending()이 뒤에서 한다.
+        // 여기서 바로 환불을 부르면, 환불은 됐는데 취소가 롤백되거나 취소만 되고 환불을 잊는 일이 생긴다
+        if (target == ReservationStatus.CANCELED) {
+            paymentRepository.findByReservationIdAndStatus(reservationId, PaymentStatus.APPROVED).ifPresent(payment ->
+                    paymentRepository.requestRefund(payment.getId(),
+                            RefundPolicy.refundAmount(payment.getAmount(), now, reservation.getTimeSlot().startsAt()), now));
+        }
         // 벌크 UPDATE 뒤에는 영속성 컨텍스트가 비워져 있어 다시 읽는다
         return ReservationResponse.from(findWithSlotAndStore(reservationId), now);
+    }
+
+    // 결제를 시작할 수 있는 예약: 본인 것이고, 아직 만료되지 않은 HOLD
+    @Transactional(readOnly = true)
+    public Reservation getPayable(Long loginMemberId, Long reservationId) {
+        Reservation reservation = findWithSlotAndStore(reservationId);
+        if (!isCustomer(reservation, loginMemberId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "예약 " + reservationId);
+        }
+        ReservationStatus status = reservation.effectiveStatus(LocalDateTime.now(clock));
+        if (status != ReservationStatus.HOLD) {
+            throw new BusinessException(ErrorCode.INVALID_STATUS_TRANSITION, "결제 대기 중인 예약이 아닙니다: " + status);
+        }
+        return reservation;
+    }
+
+    // 카카오페이가 돈을 받은 뒤 부른다. 그 사이 예약이 만료·취소됐거나 다른 결제로 이미 확정됐으면 전액 환불로 넘긴다.
+    // 예약 행을 먼저, 결제 행을 나중에 바꾼다 (취소와 같은 순서). 순서가 다르면 취소와 겹칠 때 데드락이 난다
+    @Transactional
+    public void confirmPaid(Payment payment, LocalDateTime approvedAt) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        Long reservationId = payment.getReservation().getId();
+        boolean confirmed = reservationRepository.changeStatus(
+                reservationId, ReservationStatus.HOLD, ReservationStatus.CONFIRMED, now) == 1;
+        if (paymentRepository.markApproved(payment.getId(), approvedAt, now) == 0) {
+            throw new IllegalStateException("이미 다른 쪽이 처리한 결제입니다: " + payment.getId()); // 예약 확정도 함께 되돌린다
+        }
+        if (!confirmed) {
+            log.warn("결제는 됐지만 예약을 확정할 수 없어 전액 환불: 예약 {}, 결제 {}", reservationId, payment.getId());
+            paymentRepository.requestRefund(payment.getId(), payment.getAmount(), now);
+        }
+    }
+
+    // 결제하지 않은 예약을 EXPIRED로 정리한다. 늦게 돌아도 자리는 만료 시각에 이미 풀려 있다 (유효 예약의 정의).
+    // 한 건씩 따로 커밋하고 조건부 UPDATE라서, 서버 여러 대가 동시에 돌려도 안전하다
+    @Scheduled(cron = "${schedule.expire-holds}")
+    public void expireHolds() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        int expired = 0;
+        for (Long id : reservationRepository.findExpiredHoldIds(now, Limit.of(500))) {
+            expired += reservationRepository.expireHold(id, now);
+        }
+        if (expired > 0) log.info("결제하지 않은 예약 {}건 만료", expired);
     }
 
     private Reservation findWithSlotAndStore(Long reservationId) {

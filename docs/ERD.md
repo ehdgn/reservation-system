@@ -3,7 +3,7 @@
 > 초안 v0.2 (2026-12-18, dev-team 검토 반영). 근거: [PLAN.md](../PLAN.md), 원칙: [CLAUDE.md](../CLAUDE.md)
 > DB: MySQL 8 (InnoDB, utf8mb4). `[가정]` 표시는 확정 전인 항목이에요.
 >
-> **구현 반영 (1주차):** 실제 테이블명은 복수형 `members`, `stores`, `time_slots`, `reservations`, `payments`예요 (`MEMBER`가 MySQL 8 예약어라 전체를 복수형으로 통일). 모든 테이블에 `created_at`, `updated_at`이 있어요. 실제 스키마의 기준은 `src/main/resources/db/migration/V1__init.sql`이에요.
+> **구현 반영 (1주차):** 실제 테이블명은 복수형 `members`, `stores`, `time_slots`, `reservations`, `payments`예요 (`MEMBER`가 MySQL 8 예약어라 전체를 복수형으로 통일). 모든 테이블에 `created_at`, `updated_at`이 있어요. 실제 스키마의 기준은 `src/main/resources/db/migration/`의 SQL 파일들이에요.
 
 ## 다이어그램
 
@@ -65,9 +65,11 @@ erDiagram
     payment {
         bigint id PK
         bigint reservation_id FK
+        varchar order_id UK
         varchar tid UK
         varchar status
         int amount
+        int refund_amount
         int canceled_amount
         datetime approved_at
         datetime canceled_at
@@ -166,16 +168,18 @@ HAVING SUM(r.party_size) > s.capacity;
 |---|---|---|---|
 | id | BIGINT | PK | |
 | reservation_id | BIGINT | NOT NULL, FK → reservation | |
-| tid | VARCHAR(50) | NOT NULL, UNIQUE | 카카오페이 결제 고유번호. 콜백이 두 번 와도 중복 처리를 막는 기준 |
-| status | VARCHAR(20) | NOT NULL | `READY`, `APPROVED`, `FAILED`, `CANCELED`, `PARTIAL_CANCELED` |
-| amount | INT | NOT NULL | 실제 결제된 금액 (카카오페이 승인 응답 기준) |
-| canceled_amount | INT | NOT NULL, 기본 0 | 환불된 금액 |
+| order_id | VARCHAR(36) | NOT NULL, UNIQUE | 결제 시도마다 만드는 주문번호(UUID). 콜백 주소에 넣어 어떤 결제인지 찾음 |
+| tid | VARCHAR(50) | NOT NULL, UNIQUE | 카카오페이 결제 고유번호 |
+| status | VARCHAR(20) | NOT NULL | `READY`, `APPROVING`, `APPROVED`, `FAILED`, `REFUND_PENDING`, `REFUNDING`, `CANCELED`, `PARTIAL_CANCELED` |
+| amount | INT | NOT NULL | 결제 금액 |
+| refund_amount | INT | NOT NULL, 기본 0 | 돌려주기로 한 금액 |
+| canceled_amount | INT | NOT NULL, 기본 0 | 실제로 돌려준 금액 |
 | approved_at | DATETIME(6) | NULL | |
 | canceled_at | DATETIME(6) | NULL | |
 
-- 예약 하나에 결제가 여러 건일 수 있어요 (결제 창을 닫고 다시 시도하는 경우). 승인(`APPROVED`)된 것은 최대 1건이고, 이건 `ReservationService`에서 보장해요.
+- 예약 하나에 결제가 여러 건일 수 있어요 (결제 창을 닫고 다시 시도하는 경우). 승인(`APPROVED`)된 것은 최대 1건이고, 이건 `ReservationService.confirmPaid`에서 보장해요. 두 번째로 결제된 건 바로 환불 대기가 돼요.
 - 환불은 예약당 한 번뿐이라 (취소는 한 번만 가능) 별도 환불 테이블 없이 `canceled_amount`, `canceled_at`으로 충분해요.
-- `reservation.deposit_amount`는 "받아야 할 금액", `payment.amount`는 "실제로 받은 금액"이라 서로 다른 사실이에요. 승인 시 둘이 같은지 검증해요.
+- `reservation.deposit_amount`는 "받아야 할 금액", `payment.amount`는 "실제로 받은 금액"이라 서로 다른 사실이에요. 승인 요청에 금액을 함께 보내서, 준비 때와 다르면 카카오페이가 거절하게 해요.
 
 ## 인덱스
 
@@ -187,7 +191,9 @@ MySQL InnoDB는 외래키 컬럼에 인덱스를 자동으로 만들어요. 아�
 | time_slot | UNIQUE(store_id, slot_date, start_time) | 가게 날짜별 슬롯 조회(`WHERE store_id = ? AND slot_date = ?`)가 가장 잦은 조회. 같은 슬롯을 두 번 만드는 것도 막음. `store_id` 외래키 인덱스 역할도 함 |
 | reservation | (time_slot_id, status) | 예약할 때마다 실행하는 정원 합계 쿼리(`WHERE time_slot_id = ? AND (status = 'CONFIRMED' OR (status = 'HOLD' AND hold_expires_at > :now))`). 사장님 예약 현황 조회에도 쓰임. `time_slot_id` 외래키 인덱스 역할도 함 |
 | reservation | (status, hold_expires_at) | 만료 스케줄러가 1분마다 `WHERE status = 'HOLD' AND hold_expires_at <= :now` 실행 |
-| payment | UNIQUE(tid) | 카카오페이 승인 콜백에서 tid로 조회, 중복 처리 방지 |
+| payment | UNIQUE(order_id) | 결제 콜백과 결과 화면에서 주문번호로 조회 |
+| payment | UNIQUE(tid) | 같은 카카오페이 결제가 두 번 저장되지 않게 함 |
+| payment | (status, updated_at) | 결제 뒤처리 작업이 10초마다 환불 대기·멈춘 결제를 찾음. 결제 대부분은 `APPROVED`라 전체를 훑지 않게 함 |
 
 **추가하지 않은 것**
 - `time_slot(slot_date)`: 리마인드 메일 스케줄러가 "내일 슬롯"을 찾을 때 쓰지만 하루 한 번 실행이라 추가하지 않아요. 느리다는 측정값이 나오면 추가해요.

@@ -38,3 +38,6 @@ out/
 
 ### k6 결과 원본: setup 데이터에 테스트 세션 ID가 들어가므로 커밋하지 않는다. 숫자는 docs/lock-comparison.md에
 k6/results/
+
+### 비밀값 (카카오페이 키 등)
+.env

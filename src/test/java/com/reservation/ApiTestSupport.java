@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 
 import com.reservation.member.Role;
+import com.reservation.payment.FakePaymentClient;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,7 +25,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
 
 // API 테스트 공통: 실제 MySQL·Redis로 앱을 띄우고, 회원가입·로그인·가게·슬롯 준비 도우미를 제공한다
-@Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
+@Import({TestcontainersConfiguration.class, TestClockConfiguration.class, FakePaymentClient.class})
 @SpringBootTest
 @AutoConfigureMockMvc
 public abstract class ApiTestSupport {
