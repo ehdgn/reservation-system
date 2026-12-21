@@ -3,6 +3,7 @@ package com.reservation.member;
 import com.reservation.global.security.LoginMember;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -38,9 +39,12 @@ public class SessionController {
         Authentication authentication = authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(request.email(), request.password()));
 
-        // 로그인 전에 쓰던 세션이 있으면 ID를 바꾼다 (세션 고정 공격 방지: 미리 알아낸 세션 ID로 로그인 상태를 가로채는 것)
-        if (httpRequest.getSession(false) != null) {
-            httpRequest.changeSessionId();
+        // 로그인 전에 쓰던 세션은 버리고 새로 만든다 (세션 고정 공격 방지: 미리 알아낸 세션 ID로 로그인 상태를 가로채는 것).
+        // changeSessionId()는 Redis 키 이름을 바꾸는데, 같은 세션으로 로그인이 동시에 오면 나중 요청은 바꿀 키가 없어 500이 난다.
+        // 삭제는 여러 번 해도 결과가 같아서 안전하다. 새 세션은 아래 saveContext가 만든다
+        HttpSession oldSession = httpRequest.getSession(false);
+        if (oldSession != null) {
+            oldSession.invalidate();
         }
 
         SecurityContext context = contextHolderStrategy.createEmptyContext();

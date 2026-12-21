@@ -9,7 +9,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import com.reservation.ApiTestSupport;
 import jakarta.servlet.http.Cookie;
@@ -53,6 +60,39 @@ class AuthApiTest extends ApiTestSupport {
         // 이메일이 보인다 = 세션 내용을 제대로 읽고 있다. 그래야 아래 "해시 없음" 검사가 의미 있다 (아무것도 못 읽으면 항상 통과하므로)
         assertThat(stored).as("세션에 로그인 회원 정보가 있어야 함").contains("customer@test.com");
         assertThat(stored).as("세션에 비밀번호 해시가 없어야 함").doesNotContain("{bcrypt}");
+    }
+
+    // 로그인 버튼을 빠르게 여러 번 누른 상황. 같은 세션 쿠키를 든 로그인이 동시에 와도 500이 나면 안 된다 (5주차 k6 측정 중 발견)
+    @Test
+    void concurrent_logins_with_the_same_session_all_succeed() throws Exception {
+        Cookie oldSession = signUpAndLogin("customer@test.com", Role.CUSTOMER);
+        int threads = 10;
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Cookie>> logins = new ArrayList<>();
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(threads)) {
+            for (int i = 0; i < threads; i++) {
+                logins.add(pool.submit(() -> {
+                    start.await();
+                    return mockMvc.perform(post("/api/v1/sessions").cookie(oldSession).with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("""
+                                            {"email":"customer@test.com","password":"%s"}
+                                            """.formatted(PASSWORD)))
+                            .andExpect(status().isOk())
+                            .andReturn().getResponse().getCookie("SESSION");
+                }));
+            }
+            start.countDown();
+            for (Future<Cookie> login : logins) {
+                Cookie newSession = login.get(30, TimeUnit.SECONDS); // 요청 하나라도 실패하면 여기서 예외
+                assertThat(newSession).as("새 세션 쿠키").isNotNull();
+                mockMvc.perform(get("/api/v1/members/me").cookie(newSession)).andExpect(status().isOk());
+            }
+        }
+
+        // 세션 고정 공격 방지: 로그인 전에 쓰던 세션 ID는 더 이상 통하지 않는다
+        mockMvc.perform(get("/api/v1/members/me").cookie(oldSession)).andExpect(status().isUnauthorized());
     }
 
     @Test
