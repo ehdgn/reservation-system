@@ -7,6 +7,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -25,6 +26,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         log.warn("업무 오류: {}", e.getMessage());
         return ResponseEntity.status(e.getErrorCode().getStatus())
                 .body(ErrorResponse.of(e.getErrorCode(), e.getDetails()));
+    }
+
+    // 로그인 실패. 이메일이 없는지 비밀번호가 틀렸는지 구분하지 않는다 (가입 여부를 알려주지 않기 위해)
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ErrorResponse> handleAuthentication(AuthenticationException e) {
+        log.warn("로그인 실패: {}", e.getClass().getSimpleName());
+        return ResponseEntity.status(ErrorCode.LOGIN_FAILED.getStatus())
+                .body(ErrorResponse.of(ErrorCode.LOGIN_FAILED, null));
     }
 
     @ExceptionHandler(Exception.class)

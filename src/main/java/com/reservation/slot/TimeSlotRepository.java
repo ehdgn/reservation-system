@@ -1,5 +1,7 @@
 package com.reservation.slot;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
@@ -15,4 +17,9 @@ public interface TimeSlotRepository extends JpaRepository<TimeSlot, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from TimeSlot s where s.id = :id")
     Optional<TimeSlot> findByIdForUpdate(@Param("id") Long id);
+
+    // 아래 둘은 uk_time_slots_store_date_time (store_id, slot_date, start_time) 인덱스를 탄다
+    List<TimeSlot> findByStoreIdAndSlotDateOrderByStartTime(Long storeId, LocalDate slotDate);
+
+    List<TimeSlot> findByStoreIdAndSlotDateBetween(Long storeId, LocalDate from, LocalDate to);
 }

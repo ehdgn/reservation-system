@@ -1,28 +1,58 @@
 package com.reservation.global.config;
 
+import com.reservation.global.security.SecurityErrorHandler;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 
+// 인증(로그인 여부)과 인가(역할 권한)는 여기서, 리소스 소유자 확인(내 가게인가)은 서비스에서 한다 (CLAUDE.md 보안 원칙)
 @Configuration
+@RequiredArgsConstructor
 public class SecurityConfig {
+
+    private final SecurityErrorHandler securityErrorHandler;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        http.authorizeHttpRequests(auth -> auth
-                .requestMatchers("/health").permitAll()
-                .anyRequest().authenticated());
+        http
+                // 세션 쿠키 로그인은 CSRF 공격 대상이라 끄지 않는다. 토큰은 XSRF-TOKEN 쿠키로 받고 X-XSRF-TOKEN 헤더로 보낸다
+                .csrf(csrf -> csrf.spa())
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/health").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/members", "/api/v1/sessions").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/stores", "/api/v1/stores/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/stores", "/api/v1/stores/*/slots").hasRole("OWNER")
+                        .anyRequest().authenticated())
+                .exceptionHandling(e -> e
+                        .authenticationEntryPoint(securityErrorHandler)
+                        .accessDeniedHandler(securityErrorHandler));
         return http.build();
     }
 
-    // shortcut: 로그인은 3~4주차에 회원 기반으로 구현. 그 전까지 Spring 기본 사용자(비밀번호를 로그에 출력함)가 만들어지지 않도록 빈 구현을 둔다
+    // 기본은 BCrypt. 저장값에 {bcrypt} 접두어가 붙어 나중에 알고리즘을 바꿔도 기존 비밀번호를 그대로 확인할 수 있다
     @Bean
-    public UserDetailsService userDetailsService() {
-        return username -> {
-            throw new UsernameNotFoundException(username);
-        };
+    public PasswordEncoder passwordEncoder() {
+        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+    }
+
+    @Bean
+    public AuthenticationManager authenticationManager(AuthenticationConfiguration configuration) throws Exception {
+        return configuration.getAuthenticationManager();
+    }
+
+    // 직접 만든 로그인 API에서는 Spring Security가 세션 저장을 대신해주지 않아 명시적으로 저장한다.
+    // HttpSession은 Spring Session이 Redis로 바꿔치기하므로 결국 Redis에 저장된다
+    @Bean
+    public SecurityContextRepository securityContextRepository() {
+        return new HttpSessionSecurityContextRepository();
     }
 }

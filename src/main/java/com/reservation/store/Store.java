@@ -1,6 +1,9 @@
 package com.reservation.store;
 
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 
 import com.reservation.global.entity.BaseTimeEntity;
 import com.reservation.member.Member;
@@ -81,6 +84,18 @@ public class Store extends BaseTimeEntity {
             int bookingOpenDaysBefore,
             LocalTime bookingOpenTime
     ) {
+        // 엔티티의 불변식: 어떤 경로로 만들든 깨지면 안 되는 규칙만. 사용자 입력 검증은 요청 DTO에서 따로 한다
+        Objects.requireNonNull(owner, "사장님은 필수입니다");
+        Objects.requireNonNull(name, "가게 이름은 필수입니다");
+        Objects.requireNonNull(openTime, "영업 시작 시각은 필수입니다");
+        Objects.requireNonNull(closeTime, "영업 종료 시각은 필수입니다");
+        Objects.requireNonNull(bookingOpenTime, "예약 오픈 시각은 필수입니다");
+        // shortcut: 자정을 넘겨 영업하는 가게(예: 18:00~02:00)는 지원하지 않는다. 필요해지면 종료 시각에 "다음 날" 개념을 추가
+        if (!openTime.isBefore(closeTime)) throw new IllegalArgumentException("영업 시작은 종료보다 빨라야 합니다: " + openTime + "~" + closeTime);
+        if (slotIntervalMinutes <= 0) throw new IllegalArgumentException("슬롯 간격은 0보다 커야 합니다: " + slotIntervalMinutes);
+        if (defaultCapacity <= 0) throw new IllegalArgumentException("기본 정원은 0보다 커야 합니다: " + defaultCapacity);
+        if (maxPartySize <= 0) throw new IllegalArgumentException("최대 인원은 0보다 커야 합니다: " + maxPartySize);
+
         this.owner = owner;
         this.name = name;
         this.address = address;
@@ -93,5 +108,17 @@ public class Store extends BaseTimeEntity {
         this.depositPerPerson = depositPerPerson;
         this.bookingOpenDaysBefore = bookingOpenDaysBefore;
         this.bookingOpenTime = bookingOpenTime;
+    }
+
+    // 영업 시작부터 간격마다 슬롯을 만들되, 슬롯이 영업 종료 전에 끝나는 것만 (11:00~22:00, 60분 → 11:00 ... 21:00).
+    // LocalTime에 분을 더하면 자정을 넘을 때 00:30처럼 되돌아가 반복이 끝나지 않을 수 있어, "하루 중 몇 분째"인 정수로 계산한다
+    public List<LocalTime> slotStartTimes() {
+        int open = openTime.toSecondOfDay() / 60;
+        int close = closeTime.toSecondOfDay() / 60;
+        List<LocalTime> starts = new ArrayList<>();
+        for (int start = open; start + slotIntervalMinutes <= close; start += slotIntervalMinutes) {
+            starts.add(LocalTime.ofSecondOfDay(start * 60L));
+        }
+        return starts;
     }
 }

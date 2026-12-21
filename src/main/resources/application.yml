@@ -13,6 +13,9 @@ spring:
     hibernate:
       ddl-auto: validate # 테이블은 Flyway가 만들고, JPA는 엔티티와 일치하는지만 검사
   data:
+    web:
+      pageable:
+        max-page-size: 100 # ?size=100000 같은 요청으로 한 번에 너무 많이 읽지 않도록
     redis:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}

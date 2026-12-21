@@ -151,6 +151,7 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
 | POST | `/api/v1/members` | 회원가입 | 누구나 |
 | POST | `/api/v1/sessions` | 로그인 | 누구나 |
 | DELETE | `/api/v1/sessions/current` | 로그아웃 | 회원 |
+| GET | `/api/v1/members/me` | 내 정보 (세션의 로그인 정보) | 회원 |
 | GET | `/api/v1/stores` | 가게 목록 | 누구나 |
 | GET | `/api/v1/stores/{storeId}` | 가게 상세 | 누구나 |
 | POST | `/api/v1/stores` | 가게 등록 | 사장님 |
@@ -230,3 +231,12 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
   - 락 없음, 정원 5: 성공 10, **5명 초과 예약** (3회 모두 동일) → 문제 재현
   - 비관적 락(슬롯 행 `SELECT ... FOR UPDATE`), 정원 5: 성공 5, 거절 95, 초과 0건 (3회 모두 동일)
   - 락을 걸 때 `store`를 join fetch 하지 않음: 가게 행까지 잠기면 같은 가게의 다른 슬롯 예약도 줄을 서게 됨
+- 2026-12-21: 3주차 회원·로그인, 가게, 슬롯 API 완료
+  - 로그인은 직접 만든 `POST /api/v1/sessions` + Spring Session(Redis). Spring Security 7은 수동 로그인 시 세션 저장을 대신하지 않아 `SecurityContextRepository`로 명시 저장
+  - 세션에 비밀번호 해시를 남기지 않음 (`LoginMember`가 `CredentialsContainer`로 인증 후 해시 삭제). 테스트로 Redis 세션 내용 확인
+  - 인증(로그인 여부)·인가(역할)는 `SecurityConfig`, 리소스 소유자 확인(내 가게인가)은 서비스. 401·403도 공통 에러 형식(`SecurityErrorHandler`)
+  - 로그인 실패는 이메일 없음·비밀번호 틀림을 같은 401 `LOGIN_FAILED`로 응답 (가입 여부를 흘리지 않음)
+  - CSRF는 끄지 않고 `csrf.spa()`(XSRF-TOKEN 쿠키 → X-XSRF-TOKEN 헤더). 남은 일: API 클라이언트(k6 등)가 처음 토큰을 받는 방법은 9주차 부하 테스트 때 정함
+  - 슬롯 목록의 남은 인원은 GROUP BY 한 번으로 계산 (슬롯마다 합계 쿼리를 보내는 N+1 회피)
+  - 슬롯 시작 시각은 "하루 중 몇 분째" 정수로 계산 (LocalTime 덧셈이 자정에서 되돌아가는 문제 회피)
+  - 남은 단순화: 누구나 사장님으로 가입 가능, 자정 넘는 영업 미지원, 같은 기간 슬롯 동시 생성 시 500 (코드에 shortcut 주석)
