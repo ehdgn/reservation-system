@@ -28,6 +28,9 @@ public enum ErrorCode {
     DUPLICATE_RESERVATION(HttpStatus.CONFLICT, "이미 이 시간대에 예약이 있습니다."),
     INVALID_STATUS_TRANSITION(HttpStatus.CONFLICT, "지금 상태에서는 이 변경을 할 수 없습니다."),
 
+    // 대기열
+    QUEUE_PASS_REQUIRED(HttpStatus.TOO_MANY_REQUESTS, "대기열에서 순서를 기다린 뒤 예약할 수 있습니다."),
+
     // 슬롯
     CAPACITY_BELOW_RESERVED(HttpStatus.CONFLICT, "이미 예약된 인원보다 정원을 작게 줄일 수 없습니다."),
     SLOT_ALREADY_EXISTS(HttpStatus.CONFLICT, "같은 시간대 슬롯이 이미 있습니다.");

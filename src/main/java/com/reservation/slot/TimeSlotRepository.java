@@ -18,6 +18,10 @@ public interface TimeSlotRepository extends JpaRepository<TimeSlot, Long> {
     @Query("select s from TimeSlot s where s.id = :id")
     Optional<TimeSlot> findByIdForUpdate(@Param("id") Long id);
 
+    // 대기열 입장권이 이 슬롯의 가게 것인지 확인할 때 쓴다. 가게 ID는 슬롯 행에 있어 가게 테이블은 읽지 않는다
+    @Query("select s.store.id from TimeSlot s where s.id = :id")
+    Optional<Long> findStoreIdById(@Param("id") Long id);
+
     // 아래 둘은 uk_time_slots_store_date_time (store_id, slot_date, start_time) 인덱스를 탄다
     List<TimeSlot> findByStoreIdAndSlotDateOrderByStartTime(Long storeId, LocalDate slotDate);
 

@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.reservation.global.security.LoginMember;
 import com.reservation.global.web.PageResponse;
+import com.reservation.queue.QueueService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -27,11 +28,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReservationController {
 
     private final ReservationService reservationService;
+    private final QueueService queueService;
 
-    // 손님만 (SecurityConfig). 대기열 입장 토큰 검사는 6주차에 추가
+    // 손님만 (SecurityConfig). 입장권 확인은 예약 트랜잭션이 시작되기 전에 해야 한다 (이유는 requirePass 주석)
     @PostMapping("/api/v1/reservations")
     public ResponseEntity<ReservationResponse> create(@AuthenticationPrincipal LoginMember loginMember,
                                                       @Valid @RequestBody CreateReservationRequest request) {
+        queueService.requirePass(loginMember.getId(), request.slotId());
         ReservationResponse response = reservationService.create(loginMember.getId(), request);
         return ResponseEntity.created(URI.create("/api/v1/reservations/" + response.id())).body(response);
     }

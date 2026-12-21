@@ -58,6 +58,7 @@ class ReservationStatusApiTest extends ApiTestSupport {
                 "OTHER_OWNER", signUpAndLogin("other-owner@test.com", Role.OWNER));
 
         clock.setNow(LocalDateTime.of(2027, 3, 1, 12, 0));
+        joinQueue(customer, storeId).andExpect(status().isCreated());
         reservationId = idOf(mockMvc.perform(post("/api/v1/reservations").cookie(customer).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""

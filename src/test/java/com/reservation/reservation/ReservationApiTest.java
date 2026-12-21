@@ -70,8 +70,11 @@ class ReservationApiTest extends ApiTestSupport {
     // 경계값: 오픈 1초 전은 거절, 오픈 정각은 성공
     @Test
     void booking_opens_exactly_at_the_configured_time() throws Exception {
+        clock.setNow(OPENS_AT.minusMinutes(5)); // 입장이 멈추기 직전 마지막 순간. 이 입장권은 오픈 정각에 만료된다
+        joinQueue(customer, storeId).andExpect(jsonPath("$.status").value("ADMITTED"));
+
         clock.setNow(OPENS_AT.minusSeconds(1));
-        reserve(customer, slotId, 2)
+        reserveWithoutQueue(customer, slotId, 2)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("BOOKING_NOT_OPEN"));
 
@@ -176,6 +179,11 @@ class ReservationApiTest extends ApiTestSupport {
     }
 
     private ResultActions reserve(Cookie who, long slot, int partySize) throws Exception {
+        joinQueue(who, storeId);
+        return reserveWithoutQueue(who, slot, partySize);
+    }
+
+    private ResultActions reserveWithoutQueue(Cookie who, long slot, int partySize) throws Exception {
         return mockMvc.perform(post("/api/v1/reservations").cookie(who).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""

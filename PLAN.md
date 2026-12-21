@@ -118,9 +118,11 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
 → 합계 쿼리를 위해 `reservation(time_slot_id, status)` 인덱스를 둡니다 (WHERE 조건에 매번 쓰임).
 
 **② 가용성 — 서버가 버티게 하기**
-- Redis Sorted Set 기반 대기열: 들어온 순서대로 번호 부여, 초당 N명만 예약 페이지에 입장
-- 입장 토큰은 TTL을 두어 자리 독점 방지
-- 대기 화면에서 내 순번 폴링
+- 가게별 Redis Sorted Set 대기열: 도착 순서대로 초당 50명만 입장 (`queue.admit-per-second`). 한산하면 줄을 서자마자 입장
+- 입장권은 5분 동안 유효 (`queue.pass-ttl`). 토큰 문자열을 주지 않고 로그인한 회원에 묶어 Redis에 저장 → 양도·위조 불가
+- 입장 처리는 스케줄러가 아니라 순번 조회 때 Lua 스크립트(`scripts/queue.lua`)로 한꺼번에. 서버가 여러 대여도 제한이 지켜지고, 맨 앞사람이 떠나도 줄이 움직임
+- **예약 오픈 직전 5분은 입장을 멈추고 줄만 세움.** 미리 들여보내면 그 사람들이 오픈 정각에 한꺼번에 몰림. 대가: 매일 그 5분 동안은 다른 날짜 예약도 기다려야 함
+- **입장권 확인은 예약 트랜잭션 밖에서.** 안에서 슬롯을 먼저 읽으면 락을 얻고도 옛 합계를 읽어 초과 예약이 남 (6주차 실험)
 
 ## 6. 기술 스택
 
@@ -183,9 +185,9 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
 | POST | `/api/v1/stores/{storeId}/slots` | 기간을 지정해 슬롯 일괄 생성 | 해당 사장님 |
 | PATCH | `/api/v1/stores/{storeId}/slots/{slotId}` | 슬롯 정원 변경. 현재 유효 예약 인원보다 작으면 `409` | 해당 사장님 |
 | GET | `/api/v1/stores/{storeId}/reservations?date=` | 가게 예약 현황 | 해당 사장님 |
-| POST | `/api/v1/stores/{storeId}/queue-tickets` | 대기열 입장, 순번표 발급 | 회원 |
-| GET | `/api/v1/queue-tickets/{ticketId}` | 내 순번 조회, 통과 시 입장 토큰 반환 | 본인 |
-| POST | `/api/v1/reservations` | 예약 생성(`HOLD`). 본문 `slotId`, `partySize`. 대기열 입장 토큰 검사는 6주차에 추가 | 손님 |
+| POST | `/api/v1/stores/{storeId}/queue-tickets` | 줄 서기, 순번표 발급. 이미 섰으면 같은 순번표 | 손님 |
+| GET | `/api/v1/queue-tickets/{ticketId}` | 내 앞 사람 수, 입장하면 입장권 만료 시각. 줄에 없으면 `404` | 본인 |
+| POST | `/api/v1/reservations` | 예약 생성(`HOLD`). 본문 `slotId`, `partySize`. 대기열 입장권이 없으면 `429` | 손님 |
 | GET | `/api/v1/reservations/{reservationId}` | 예약 상세 | 본인, 해당 사장님 |
 | GET | `/api/v1/members/me/reservations` | 내 예약 목록 | 회원 |
 | PATCH | `/api/v1/reservations/{reservationId}` | 상태 변경. 손님은 `CANCELED`, 사장님은 `VISITED`나 `NO_SHOW`. 허용되지 않는 변경은 `409` | 본인, 해당 사장님 |
@@ -205,7 +207,7 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
 | 3 | 기본 기능 ① | 회원·로그인(Spring Session), 가게, 슬롯 ✅ |
 | 4 | 기본 기능 ② | 예약 생성(중복·오픈 시각·최대 인원·지난 슬롯 검사), 상세·내 예약·가게 현황, 상태 변경(전이표 전체 테스트), 정원 변경(슬롯 락 + 동시성 테스트), 불변식 검사 도우미, 슬롯 동시 생성 409. **미룸:** 대기열 토큰(6주차), API 문서(여유 시 또는 10주차) |
 | 5 | 락 비교 | 4종 측정 + 2종 확인, k6 "적용 전" 기준 측정 ✅ → [docs/lock-comparison.md](docs/lock-comparison.md). 블로그 글은 남음 |
-| 6 | 대기열 | Redis 대기열, 입장 토큰 |
+| 6 | 대기열 | Redis 대기열, 입장권 ✅. 대기 화면은 다른 화면들과 함께 (화면 작업 일정은 미정) |
 | 7–8 | 노쇼 방지 | 카카오페이 결제·취소 연동(`PaymentClient` + stub), 승인·만료 경합 처리, 자동 만료 스케줄러, 패널티. 리마인드 메일은 **선택** |
 | 9 | 부하 테스트 | 예약 오픈 시각 기준 k6 시나리오, 대기열 전/후 비교 그래프, 실행 후 불변식 검증 |
 | 10 | 마무리 | 배포, README(아키텍처 그림·트러블슈팅·숫자), 시연 영상 |
@@ -286,3 +288,9 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
   - **결정: 비관적 락 유지, 카운터 칸 도입 안 함.** 5% 차이로는 반정규화 유지 비용(취소·만료마다 감소)을 정당화 못 함. 몰림 자체는 6주차 대기열로
   - k6 기준(Docker grafana/k6): 동시 1000명 → 예약 p95 2.52s, 5xx 0, 초과 예약 0. 9주차 비교 기준
   - 발견: 같은 SESSION으로 동시 로그인 시 500 (Spring Session 세션 ID 변경 경합) → 옛 세션을 지우고 새로 만들도록 수정, 동시 로그인 테스트 추가
+- 2026-12-21: 6주차 Redis 대기열 완료 (테스트 62개 통과)
+  - 구조와 이유는 5장 ②. 새 라이브러리 없이 Spring Data Redis만 사용
+  - **실험: 입장권 확인을 예약 트랜잭션 안에 넣으면 슬롯 락이 있어도 정원 20에 56명 예약.** REPEATABLE READ는 첫 일반 SELECT 시점의 데이터를 계속 보여주기 때문. 트랜잭션 밖으로 빼고 요청 경로 전체의 동시성 테스트로 고정
+  - 오픈 직전 멈춤을 빼도 테스트가 실패하는 것 확인
+  - k6 1회 확인(동시 1000명): 예약 요청 p95 2.52s → 0.36s, 초과 예약 0, 서버 ERROR 0. **대신 줄 서는 시간을 포함한 전체 소요 p95는 3.73s → 18.9s.** 서버를 지키는 대가로 손님은 더 기다림. 초당 입장 수 조정과 정식 비교는 9주차
+  - 남긴 단순화: 입장 제한이 가게별이라 인기 가게 여러 곳이 동시에 열리면 부하가 합쳐짐

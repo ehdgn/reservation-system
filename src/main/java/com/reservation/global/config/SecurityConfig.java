@@ -34,7 +34,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/stores", "/api/v1/stores/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/stores", "/api/v1/stores/*/slots").hasRole("OWNER")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/stores/*/slots/*").hasRole("OWNER")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/reservations").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/reservations", "/api/v1/stores/*/queue-tickets").hasRole("CUSTOMER")
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(securityErrorHandler)

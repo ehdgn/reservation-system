@@ -1,11 +1,12 @@
-// 예약 오픈 순간 "적용 전" 기준 측정 (5주차). 9주차에 대기열 적용 후 같은 스크립트로 다시 재서 비교한다.
+// 예약 오픈 순간 부하 측정. 5주차 "적용 전" 숫자(docs/lock-comparison.md)는 대기열 단계가 없던 커밋 28f1c32의 이 파일로 쟀다.
 //
-// 상황: 인기 슬롯 하나(정원 20)에 VUS명이 동시에 몰린다. 각자 슬롯 목록을 보고 → 2명 예약을 시도한다.
+// 상황: 인기 슬롯 하나(정원 20)에 VUS명이 동시에 몰린다. 각자 슬롯 목록을 보고 → 대기열에서 기다리고 → 2명 예약을 시도한다.
+// 주의: 09:55~10:00(KST)에는 오픈 직전이라 입장이 멈춘다. 그 시간은 피해서 실행한다
 // 실행 (앱은 docker compose로 띄운 상태):
 //   docker run --rm --network proj_default -v "${PWD}/k6:/scripts" grafana/k6 run -e VUS=300 /scripts/booking-open-baseline.js
 import http from 'k6/http';
-import { check } from 'k6';
-import { Counter } from 'k6/metrics';
+import { check, sleep } from 'k6';
+import { Counter, Trend } from 'k6/metrics';
 
 const BASE = __ENV.BASE_URL || 'http://app:8080';
 const VUS = Number(__ENV.VUS || 300);
@@ -17,6 +18,7 @@ export const options = {
     thresholds: {
         'http_req_duration{name:reserve}': ['p(95)>=0'],
         'http_req_duration{name:slots}': ['p(95)>=0'],
+        'http_req_duration{name:queue}': ['p(95)>=0'],
     },
     summaryTrendStats: ['avg', 'med', 'p(95)', 'p(99)', 'max'],
     scenarios: {
@@ -32,6 +34,8 @@ export const options = {
 const booked = new Counter('reservation_booked');       // 201
 const slotFull = new Counter('reservation_slot_full');  // 409 (정상 거절)
 const failed = new Counter('reservation_failed');       // 그 밖의 응답 (5xx, 타임아웃 등)
+
+const queueWait = new Trend('queue_wait', true);        // 줄을 선 뒤 입장할 때까지
 
 const json = { 'Content-Type': 'application/json' };
 
@@ -110,6 +114,16 @@ export default function (data) {
     const session = data.sessions[__VU - 1];
 
     http.get(`${BASE}/api/v1/stores/${data.storeId}/slots?date=${data.date}`, { tags: { name: 'slots' } });
+
+    const queuedAt = Date.now();
+    let ticket = http.post(`${BASE}/api/v1/stores/${data.storeId}/queue-tickets`, null,
+        { ...params(data.csrf, session), tags: { name: 'queue' } });
+    while (ticket.status < 300 && ticket.json('status') === 'WAITING') {
+        sleep(1);
+        ticket = http.get(`${BASE}/api/v1/queue-tickets/${ticket.json('id')}`,
+            { ...params(data.csrf, session), tags: { name: 'queue' } });
+    }
+    queueWait.add(Date.now() - queuedAt);
 
     const res = http.post(`${BASE}/api/v1/reservations`,
         JSON.stringify({ slotId: data.slotId, partySize: 2 }),

@@ -84,6 +84,11 @@ public abstract class ApiTestSupport {
         return login(email, PASSWORD);
     }
 
+    // 예약하려면 먼저 대기열을 거쳐야 한다. 한산하면 줄을 서자마자 입장한다
+    protected ResultActions joinQueue(Cookie customer, long storeId) throws Exception {
+        return mockMvc.perform(post("/api/v1/stores/" + storeId + "/queue-tickets").cookie(customer).with(csrf()));
+    }
+
     protected long idOf(MvcResult result) throws Exception {
         return jsonMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
     }

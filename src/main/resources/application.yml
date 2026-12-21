@@ -20,6 +20,11 @@ spring:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}
 
+# 대기열 (PLAN.md 5장 ②)
+queue:
+  admit-per-second: 50 # 인기 슬롯 하나의 측정 처리량이 115 TPS(5주차)라 절반 이하로 잡았다. 9주차 부하 테스트로 조정
+  pass-ttl: 5m         # 입장 후 예약을 마칠 시간. 오픈 직전 입장을 멈추는 시간이기도 하다 (queue.lua)
+
 management:
   endpoints:
     web:
