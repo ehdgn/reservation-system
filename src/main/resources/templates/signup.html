@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('회원가입')}"></head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main class="container narrow">
+    <h1>회원가입</h1>
+    <form id="signup-form">
+        <fieldset class="mb-3">
+            <legend class="form-label">누구로 가입하시나요?</legend>
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="radio" name="role" id="role-customer" value="CUSTOMER" checked>
+                <label class="form-check-label" for="role-customer">손님</label>
+            </div>
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="radio" name="role" id="role-owner" value="OWNER">
+                <label class="form-check-label" for="role-owner">사장님</label>
+            </div>
+        </fieldset>
+        <div class="mb-3">
+            <label class="form-label" for="email">이메일</label>
+            <input class="form-control" id="email" name="email" type="email" maxlength="255" autocomplete="username" required>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="password">비밀번호</label>
+            <input class="form-control" id="password" name="password" type="password" minlength="8" maxlength="64"
+                   autocomplete="new-password" aria-describedby="password-help" required>
+            <div class="form-text" id="password-help">8자 이상</div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="name">이름</label>
+            <input class="form-control" id="name" name="name" maxlength="50" autocomplete="name" required>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="phone">전화번호</label>
+            <input class="form-control" id="phone" name="phone" type="tel" pattern="\d{2,3}-\d{3,4}-\d{4}"
+                   title="010-1234-5678처럼 적어 주세요" autocomplete="tel" aria-describedby="phone-help" required>
+            <div class="form-text" id="phone-help">010-1234-5678처럼 적어 주세요</div>
+        </div>
+        <p class="form-error" role="alert" hidden></p>
+        <button class="btn btn-primary w-100" type="submit">회원가입</button>
+    </form>
+    <p class="mt-4">이미 가입하셨나요? <a href="/login" data-keep-next>로그인</a></p>
+</main>
+</body>
+</html>

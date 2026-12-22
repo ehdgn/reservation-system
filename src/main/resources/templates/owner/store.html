@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head(${store.name})}"></head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main class="container" id="owner-store" th:data-store-id="${store.id}">
+    <h1 th:text="${store.name}">가게</h1>
+    <form class="day-picker" method="get">
+        <a class="btn btn-outline-primary" th:href="@{/owner/stores/{id}(id=${store.id},date=${date.minusDays(1)})}">전날</a>
+        <label class="visually-hidden" for="date">날짜</label>
+        <input class="form-control" type="date" id="date" name="date" th:value="${date}" required>
+        <button class="btn btn-outline-primary" type="submit">보기</button>
+        <a class="btn btn-outline-primary" th:href="@{/owner/stores/{id}(id=${store.id},date=${date.plusDays(1)})}">다음 날</a>
+    </form>
+    <h2 th:text="|${#temporals.format(date, 'M월 d일 (E)')} 예약|">3월 8일 (월) 예약</h2>
+    <p class="form-error" role="alert" hidden></p>
+
+    <p th:if="${slots.empty}" class="empty">이 날짜에는 예약받을 시간대가 없습니다. 아래에서 시간대를 만들어 주세요.</p>
+    <section th:each="slot : ${slots}" class="owner-slot" th:data-slot-id="${slot.id}">
+        <header>
+            <h3 th:text="${slot.startTime}">18:00</h3>
+            <p th:text="|정원 ${slot.capacity}명, 남은 자리 ${slot.remaining}|">정원 20명, 남은 자리 14</p>
+            <details>
+                <summary>정원 바꾸기</summary>
+                <form class="capacity-form">
+                    <label class="visually-hidden" th:for="|capacity-${slot.id}|" th:text="|${slot.startTime} 정원|">정원</label>
+                    <input class="form-control form-control-sm" type="number" name="capacity" min="1" max="500"
+                           th:id="|capacity-${slot.id}|" th:value="${slot.capacity}" required>
+                    <button class="btn btn-primary btn-sm" type="submit">저장</button>
+                </form>
+            </details>
+        </header>
+        <ul th:if="${reservationsBySlot.containsKey(slot.id)}">
+            <li th:each="r : ${reservationsBySlot.get(slot.id)}"th:with="s=${r.status.name()}" th:data-reservation-id="${r.id}" th:data-customer="${r.customerName}">
+                <span class="customer" th:text="|${r.customerName} ${r.partySize}명|">김손님 2명</span>
+                <a th:href="|tel:${r.customerPhone}|" th:text="${r.customerPhone}">010-1234-5678</a>
+                <span class="status" th:switch="${s}">
+                    <span th:case="'HOLD'">결제 대기</span>
+                    <span th:case="'CONFIRMED'">예약 확정</span>
+                    <span th:case="'VISITED'">방문 완료</span>
+                    <span th:case="'NO_SHOW'">노쇼</span>
+                    <span th:case="'CANCELED'">취소됨</span>
+                    <span th:case="'EXPIRED'">시간 초과</span>
+                </span>
+                <span class="actions" th:if="${s == 'CONFIRMED' and !now.isBefore(date.atTime(slot.startTime))}">
+                    <button type="button" class="btn btn-primary btn-sm" data-status="VISITED">방문</button>
+                    <button type="button" class="btn btn-outline-danger btn-sm" data-status="NO_SHOW">노쇼</button>
+                </span>
+            </li>
+        </ul>
+    </section>
+
+    <h2>시간대 만들기</h2>
+    <p>영업 시간에 맞춰 날짜마다 예약받을 시간대를 만듭니다. 이미 있는 시간대는 그대로 둡니다. 한 번에 31일까지 만들 수 있습니다.</p>
+    <form id="slots-form" class="day-picker">
+        <label for="from">시작</label>
+        <input class="form-control" type="date" id="from" name="from" th:min="${today}" th:value="${today}" required>
+        <label for="to">끝</label>
+        <input class="form-control" type="date" id="to" name="to" th:min="${today}" th:value="${today.plusDays(13)}" required>
+        <button class="btn btn-primary" type="submit">시간대 만들기</button>
+    </form>
+    <p class="notice" id="slots-result" role="status" hidden></p>
+    <p class="form-error" id="slots-error" role="alert" hidden></p>
+</main>
+<script type="module" src="/js/owner.js"></script>
+</body>
+</html>

@@ -1,0 +1,153 @@
+// 모든 화면이 쓰는 도우미와 로그인·회원가입·로그아웃
+
+export class ApiError extends Error {
+    constructor(code, message) {
+        super(message);
+        this.code = code;
+    }
+}
+
+// CSRF 토큰은 서버가 쿠키로 주고, 헤더로 돌려보낸다 (SecurityConfig의 csrf.spa())
+function cookie(name) {
+    return document.cookie.split('; ').find(c => c.startsWith(name + '='))?.slice(name.length + 1) ?? '';
+}
+
+export async function api(method, path, body) {
+    let response;
+    try {
+        response = await fetch('/api/v1' + path, {
+            method,
+            headers: {'X-XSRF-TOKEN': cookie('XSRF-TOKEN'), ...(body && {'Content-Type': 'application/json'})},
+            body: body && JSON.stringify(body)
+        });
+    } catch {
+        throw new ApiError('NETWORK', '서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+    }
+    if (response.status === 204) return null;
+    const data = await response.json().catch(() => null);
+    if (response.ok) return data;
+    const error = data?.error;
+    if (error?.code === 'UNAUTHORIZED') goToLogin(); // 그 사이 로그인이 풀린 경우
+    // details는 개발자용 정보라 입력 오류일 때만 보여준다
+    const message = error?.code === 'INVALID_INPUT' && error.details ? `${error.message} (${error.details})` : error?.message;
+    throw new ApiError(error?.code, message ?? '요청을 처리하지 못했습니다. 잠시 뒤에 다시 시도해 주세요.');
+}
+
+export function goToLogin() {
+    location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
+}
+
+export function showError(element, error) {
+    if (!(error instanceof ApiError)) console.error(error);
+    element.textContent = error instanceof ApiError ? error.message : '화면에 문제가 생겼습니다. 새로고침한 뒤 다시 시도해 주세요.';
+    element.hidden = false;
+}
+
+// 작업하는 동안 버튼을 잠가 두 번 눌리지 않게 하고, 실패하면 이유를 보여준다. 성공 여부를 돌려준다
+export async function run(button, errorElement, work) {
+    errorElement.hidden = true;
+    button.disabled = true;
+    try {
+        await work();
+        return true;
+    } catch (error) {
+        showError(errorElement, error);
+        return false;
+    } finally {
+        button.disabled = false;
+    }
+}
+
+export function onSubmit(form, work) {
+    form?.addEventListener('submit', event => {
+        event.preventDefault();
+        run(form.querySelector('[type=submit]'), form.querySelector('.form-error'), () => work(values(form)));
+    });
+}
+
+export function values(form) {
+    const result = {};
+    for (const input of form.elements) {
+        if (!input.name || (input.type === 'radio' && !input.checked)) continue;
+        result[input.name] = input.type === 'number' ? input.valueAsNumber : input.value;
+    }
+    return result;
+}
+
+export function confirmDialog(message, actionLabel) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'confirm';
+    const text = document.createElement('p');
+    text.textContent = message;
+    const buttons = document.createElement('div');
+    const no = button('닫기', 'btn btn-outline-primary');
+    const yes = button(actionLabel, 'btn btn-primary');
+    buttons.append(no, yes);
+    dialog.append(text, buttons);
+    document.body.append(dialog);
+    dialog.showModal();
+    return new Promise(resolve => {
+        no.onclick = () => dialog.close();
+        yes.onclick = () => dialog.close('yes');
+        dialog.onclose = () => {
+            dialog.remove();
+            resolve(dialog.returnValue === 'yes');
+        };
+    });
+}
+
+function button(label, className) {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.className = className;
+    element.textContent = label;
+    return element;
+}
+
+// 손님 컴퓨터의 시계가 틀려도 예약 오픈과 결제 마감을 서버 시각으로 센다
+export function serverClock(element) {
+    const offset = Number(element.dataset.serverNow) - Date.now();
+    return () => Date.now() + offset;
+}
+
+export function duration(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const days = Math.floor(total / 86400), hours = Math.floor(total % 86400 / 3600);
+    const minutes = Math.floor(total % 3600 / 60), seconds = total % 60;
+    if (days) return `${days}일 ${hours}시간`;
+    if (hours) return `${hours}시간 ${minutes}분`;
+    return minutes ? `${minutes}분 ${seconds}초` : `${seconds}초`;
+}
+
+export async function goToPayment(reservationId) {
+    const ready = await api('POST', `/reservations/${reservationId}/payment`);
+    const mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+    location.href = mobile ? ready.redirectMobileUrl : ready.redirectPcUrl;
+}
+
+// 로그인 뒤 돌아갈 곳. 다른 사이트 주소를 넣은 링크로 손님을 보내지 못하게 우리 사이트 안만 허용한다
+function nextPage() {
+    const next = new URL(new URLSearchParams(location.search).get('next') ?? '/', location.origin);
+    return next.origin === location.origin ? next : new URL('/', location.origin);
+}
+
+async function login(email, password) {
+    const member = await api('POST', '/sessions', {email, password});
+    const next = nextPage();
+    // 경로만 떼어 쓰면 '//다른사이트'가 될 수 있어 전체 주소로 이동한다
+    location.href = next.pathname === '/' && member.role === 'OWNER' ? '/owner' : next.href;
+}
+
+onSubmit(document.getElementById('login-form'), form => login(form.email, form.password));
+onSubmit(document.getElementById('signup-form'), async form => {
+    await api('POST', '/members', form);
+    await login(form.email, form.password);
+});
+document.querySelectorAll('[data-keep-next]').forEach(link => link.href += location.search);
+document.getElementById('logout')?.addEventListener('click', async () => {
+    try {
+        await api('DELETE', '/sessions/current');
+    } finally {
+        location.href = '/';
+    }
+});

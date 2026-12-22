@@ -1,6 +1,7 @@
 package com.reservation.global.security;
 
 import java.io.IOException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
 import com.reservation.global.error.ErrorCode;
@@ -9,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
@@ -30,6 +32,11 @@ public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDen
     // 로그인하지 않음 → 401
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException e) throws IOException {
+        if (isPage(request)) {
+            String query = request.getQueryString() == null ? "" : "?" + request.getQueryString();
+            response.sendRedirect("/login?next=" + URLEncoder.encode(request.getRequestURI() + query, StandardCharsets.UTF_8));
+            return;
+        }
         write(response, ErrorCode.UNAUTHORIZED, null);
     }
 
@@ -38,7 +45,16 @@ public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDen
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException e) throws IOException {
         String details = e instanceof CsrfException ? "CSRF 토큰이 없거나 올바르지 않습니다." : null;
         log.warn("접근 거부: {} {} ({})", request.getMethod(), request.getRequestURI(), e.getClass().getSimpleName());
+        if (isPage(request)) {
+            response.sendError(ErrorCode.FORBIDDEN.getStatus().value()); // templates/error.html
+            return;
+        }
         write(response, ErrorCode.FORBIDDEN, details);
+    }
+
+    // 주소창으로 여는 화면. API는 화면의 JS나 k6가 부르므로 계속 JSON으로 답한다
+    private boolean isPage(HttpServletRequest request) {
+        return HttpMethod.GET.matches(request.getMethod()) && !request.getRequestURI().startsWith("/api/");
     }
 
     private void write(HttpServletResponse response, ErrorCode code, String details) throws IOException {

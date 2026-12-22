@@ -1,0 +1,165 @@
+package com.reservation.view;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import com.reservation.global.security.LoginMember;
+import com.reservation.member.MemberService;
+import com.reservation.payment.RefundPolicy;
+import com.reservation.reservation.ReservationResponse;
+import com.reservation.reservation.ReservationService;
+import com.reservation.reservation.ReservationStatus;
+import com.reservation.reservation.StoreReservationResponse;
+import com.reservation.slot.SlotService;
+import com.reservation.store.StoreResponse;
+import com.reservation.store.StoreService;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
+
+// 화면은 읽기만 한다. 예약·취소 같은 쓰기는 화면의 JS가 REST API를 부른다 → 검증과 권한 확인이 API 한 곳에만 있다
+@Controller
+public class PageController {
+
+    private static final int PAGE_SIZE = 20;
+
+    private final StoreService storeService;
+    private final SlotService slotService;
+    private final ReservationService reservationService;
+    private final MemberService memberService;
+    private final Clock clock;
+    private final Duration passTtl;
+
+    public PageController(StoreService storeService, SlotService slotService, ReservationService reservationService,
+                          MemberService memberService, Clock clock, @Value("${queue.pass-ttl}") Duration passTtl) {
+        this.storeService = storeService;
+        this.slotService = slotService;
+        this.reservationService = reservationService;
+        this.memberService = memberService;
+        this.clock = clock;
+        this.passTtl = passTtl;
+    }
+
+    @GetMapping("/")
+    public String stores(@RequestParam(defaultValue = "0") int page, Model model) {
+        model.addAttribute("stores", storeService.list(latest(page)));
+        return "stores";
+    }
+
+    @GetMapping("/login")
+    public String login(@AuthenticationPrincipal LoginMember loginMember) {
+        return loginMember == null ? "login" : "redirect:/";
+    }
+
+    @GetMapping("/signup")
+    public String signup(@AuthenticationPrincipal LoginMember loginMember) {
+        return loginMember == null ? "signup" : "redirect:/";
+    }
+
+    @GetMapping("/stores/{storeId}")
+    public String store(@AuthenticationPrincipal LoginMember loginMember, @PathVariable Long storeId,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date, Model model) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
+        LocalDate selected = date == null ? today : date;
+        StoreResponse store = storeService.get(storeId);
+        LocalDateTime opensAt = store.bookingOpensAt(selected);
+
+        model.addAttribute("store", store);
+        model.addAttribute("date", selected);
+        model.addAttribute("days", today.datesUntil(today.plusDays(store.bookingOpenDaysBefore() + 1)).toList());
+        model.addAttribute("slots", slotService.listByDate(storeId, selected).stream()
+                .map(s -> new SlotOption(s.id(), s.startTime(), s.remaining(), !now.isBefore(selected.atTime(s.startTime()))))
+                .toList());
+        model.addAttribute("opensAt", opensAt);
+        // 오픈 직전에는 대기열이 줄만 세운다 (queue.lua). 그보다 일찍 줄을 서면 바로 입장해 버리고 입장권이 오픈 전에 만료된다
+        model.addAttribute("opensAtMillis", millis(opensAt));
+        model.addAttribute("lineOpensAtMillis", millis(opensAt.minus(passTtl).plusSeconds(1)));
+        model.addAttribute("serverNow", clock.millis());
+        addRestriction(loginMember, model);
+        return "store";
+    }
+
+    @GetMapping("/reservations")
+    public String myReservations(@AuthenticationPrincipal LoginMember loginMember,
+                                 @RequestParam(defaultValue = "0") int page, Model model) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        model.addAttribute("reservations", reservationService.myReservations(loginMember.getId(), latest(page))
+                .map(r -> ReservationTicket.of(r, now)));
+        model.addAttribute("serverNow", clock.millis());
+        addRestriction(loginMember, model);
+        return "reservations";
+    }
+
+    @GetMapping("/owner")
+    public String ownerStores(@AuthenticationPrincipal LoginMember loginMember, Model model) {
+        model.addAttribute("stores", storeService.listByOwner(loginMember.getId()));
+        return "owner/stores";
+    }
+
+    @GetMapping("/owner/stores/new")
+    public String newStore() {
+        return "owner/store-new";
+    }
+
+    @GetMapping("/owner/stores/{storeId}")
+    public String ownerStore(@AuthenticationPrincipal LoginMember loginMember, @PathVariable Long storeId,
+                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date, Model model) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
+        LocalDate selected = date == null ? today : date;
+        // 남의 가게면 여기서 403 (소유자 확인은 서비스)
+        List<StoreReservationResponse> reservations = reservationService.storeReservations(loginMember.getId(), storeId, selected);
+
+        model.addAttribute("store", storeService.get(storeId));
+        model.addAttribute("date", selected);
+        model.addAttribute("today", today);
+        model.addAttribute("slots", slotService.listByDate(storeId, selected));
+        model.addAttribute("reservationsBySlot", reservations.stream().collect(Collectors.groupingBy(StoreReservationResponse::slotId)));
+        model.addAttribute("now", now);
+        return "owner/store";
+    }
+
+    private void addRestriction(LoginMember loginMember, Model model) {
+        if (loginMember != null) {
+            model.addAttribute("restrictedUntil", memberService.activeRestriction(loginMember.getId()).orElse(null));
+        }
+    }
+
+    private PageRequest latest(int page) {
+        return PageRequest.of(Math.max(page, 0), PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
+    }
+
+    private long millis(LocalDateTime time) {
+        return time.atZone(clock.getZone()).toInstant().toEpochMilli();
+    }
+
+    // started: 이미 시작해서 예약할 수 없는 시간대
+    record SlotOption(Long id, LocalTime startTime, int remaining, boolean started) {
+    }
+
+    // refund: 지금 취소하면 돌려받는 금액. 취소 버튼을 누르기 전에 알려준다
+    record ReservationTicket(ReservationResponse reservation, boolean cancellable, int refund) {
+
+        static ReservationTicket of(ReservationResponse r, LocalDateTime now) {
+            LocalDateTime startsAt = r.slotDate().atTime(r.startTime());
+            boolean cancellable = now.isBefore(startsAt)
+                    && (r.status() == ReservationStatus.HOLD || r.status() == ReservationStatus.CONFIRMED);
+            int refund = r.status() == ReservationStatus.CONFIRMED
+                    ? RefundPolicy.refundAmount(r.depositAmount(), now, startsAt) : 0;
+            return new ReservationTicket(r, cancellable, refund);
+        }
+    }
+}

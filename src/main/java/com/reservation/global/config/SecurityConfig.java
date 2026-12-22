@@ -1,6 +1,7 @@
 package com.reservation.global.config;
 
 import com.reservation.global.security.SecurityErrorHandler;
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -38,7 +39,16 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/reservations/*/payment").hasRole("CUSTOMER")
                         // 카카오페이에서 돌아오는 주소와 결과 화면. 로그인을 요구하지 않는 이유는 PaymentController 주석에
                         .requestMatchers(HttpMethod.GET, "/payments/**").permitAll()
+                        // 화면. 로그인이 필요한 화면을 그냥 열면 SecurityErrorHandler가 로그인 화면으로 보낸다
+                        .requestMatchers(HttpMethod.GET, "/", "/login", "/signup", "/stores/*",
+                                "/css/**", "/js/**", "/favicon.svg").permitAll()
+                        .requestMatchers("/reservations").hasRole("CUSTOMER")
+                        .requestMatchers("/owner", "/owner/**").hasRole("OWNER")
+                        // 오류 화면을 그리는 내부 이동. 막으면 오류 화면 대신 로그인 화면이 뜬다
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .anyRequest().authenticated())
+                // 로그인 뒤 돌아갈 주소는 ?next=로 넘긴다. 기본 방식은 로그인 안 한 방문마다 Redis에 세션을 만든다
+                .requestCache(cache -> cache.disable())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(securityErrorHandler)
                         .accessDeniedHandler(securityErrorHandler));

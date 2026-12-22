@@ -1,5 +1,7 @@
 package com.reservation.store;
 
+import java.util.List;
+
 import com.reservation.global.error.BusinessException;
 import com.reservation.global.error.ErrorCode;
 import com.reservation.member.MemberRepository;
@@ -50,5 +52,10 @@ public class StoreService {
     @Transactional(readOnly = true)
     public Page<StoreResponse> list(Pageable pageable) {
         return storeRepository.findAll(pageable).map(StoreResponse::from);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StoreResponse> listByOwner(Long ownerId) {
+        return storeRepository.findByOwnerIdOrderByIdDesc(ownerId).stream().map(StoreResponse::from).toList();
     }
 }

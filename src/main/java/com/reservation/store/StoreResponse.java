@@ -1,5 +1,7 @@
 package com.reservation.store;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 public record StoreResponse(
@@ -24,5 +26,9 @@ public record StoreResponse(
                 store.getPhone(), store.getOpenTime(), store.getCloseTime(), store.getSlotIntervalMinutes(),
                 store.getDefaultCapacity(), store.getMaxPartySize(), store.getDepositPerPerson(),
                 store.getBookingOpenDaysBefore(), store.getBookingOpenTime());
+    }
+
+    public LocalDateTime bookingOpensAt(LocalDate slotDate) {
+        return Store.bookingOpensAt(slotDate, bookingOpenDaysBefore, bookingOpenTime);
     }
 }

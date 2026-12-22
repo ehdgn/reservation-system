@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('내 예약')}"></head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main class="container" id="reservations" th:data-server-now="${serverNow}">
+    <h1>내 예약</h1>
+    <p th:replace="~{fragments :: restriction}"></p>
+    <p class="form-error" role="alert" hidden></p>
+    <p th:if="${reservations.empty}" class="empty">아직 예약이 없습니다. <a href="/">식당 둘러보기</a></p>
+
+    <article th:each="t : ${reservations}" th:with="r=${t.reservation},s=${t.reservation.status.name()}"
+             class="ticket" th:classappend="${s == 'HOLD' or s == 'CONFIRMED'} ? '' : 'ticket-used'"
+             th:data-reservation-id="${r.id}" th:data-refund="${t.refund}" th:data-status="${s}">
+        <div class="ticket-main">
+            <h2><a th:href="@{/stores/{id}(id=${r.storeId})}" th:text="${r.storeName}">가게</a></h2>
+            <p class="ticket-time" th:text="|${#temporals.format(r.slotDate, 'M월 d일 (E)')} ${r.startTime}|">3월 8일 (월) 18:00</p>
+            <p th:text="|${r.partySize}명, 예약금 ${#numbers.formatInteger(r.depositAmount, 1, 'COMMA')}원|">2명, 예약금 10,000원</p>
+        </div>
+        <div class="ticket-stub" th:switch="${s}">
+            <p th:case="'HOLD'"><strong>결제 대기</strong>
+                <span class="countdown" th:data-until="${r.holdExpiresAt}"></span></p>
+            <p th:case="'CONFIRMED'"><strong>예약 확정</strong></p>
+            <p th:case="'VISITED'"><strong>방문 완료</strong></p>
+            <p th:case="'NO_SHOW'"><strong>방문하지 않음</strong></p>
+            <p th:case="'CANCELED'"><strong>취소됨</strong></p>
+            <p th:case="'EXPIRED'"><strong>시간 초과</strong></p>
+            <button th:if="${s == 'HOLD'}" type="button" class="btn btn-primary btn-sm" data-action="pay">결제하기</button>
+            <button th:if="${t.cancellable}" type="button" class="btn btn-outline-primary btn-sm" data-action="cancel">예약 취소</button>
+        </div>
+    </article>
+    <nav th:replace="~{fragments :: pager(${reservations}, '/reservations')}"></nav>
+</main>
+<script type="module" src="/js/reservations.js"></script>
+</body>
+</html>

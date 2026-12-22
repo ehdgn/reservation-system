@@ -1,0 +1,42 @@
+// 내 예약: 다시 결제하기, 취소하기, 결제 남은 시간
+import {api, ApiError, confirmDialog, duration, goToPayment, run, serverClock, showError} from './app.js';
+
+const page = document.getElementById('reservations');
+const error = page.querySelector('.form-error');
+const now = serverClock(page);
+
+if (location.hash === '#payment-failed') {
+    showError(error, new ApiError(null, '자리는 맡아 두었지만 카카오페이를 열지 못했습니다. 아래에서 다시 결제해 주세요.'));
+}
+
+page.addEventListener('click', async event => {
+    const button = event.target.closest('[data-action]');
+    if (!button) return;
+    const {reservationId, refund, status} = button.closest('.ticket').dataset;
+
+    if (button.dataset.action === 'pay') {
+        await run(button, error, () => goToPayment(reservationId));
+        return;
+    }
+    const message = status === 'HOLD' ? '맡아 둔 자리를 취소할까요?'
+        : `예약을 취소할까요? 예약금 중 ${Number(refund).toLocaleString('ko-KR')}원을 돌려드립니다.`;
+    if (!await confirmDialog(message, '예약 취소')) return;
+    if (await run(button, error, () => api('PATCH', `/reservations/${reservationId}`, {status: 'CANCELED'}))) {
+        location.href = '/reservations' + location.search;
+    }
+});
+
+// 서버 시간대는 Asia/Seoul로 고정되어 있다 (TimeConfig)
+const countdowns = [...document.querySelectorAll('.countdown')].map(element => ({element, until: Date.parse(element.dataset.until + '+09:00')}));
+function tick() {
+    for (const {element, until} of countdowns) {
+        const left = until - now();
+        element.textContent = left > 0 ? `${duration(left)} 남음` : '시간이 지났습니다';
+        if (left <= 0) element.closest('.ticket').querySelectorAll('button').forEach(b => b.hidden = true);
+    }
+}
+if (countdowns.length) {
+    tick();
+    setInterval(tick, 1000);
+}
+addEventListener('pageshow', event => event.persisted && location.reload());

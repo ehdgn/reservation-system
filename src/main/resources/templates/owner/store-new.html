@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('가게 등록하기')}"></head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main class="container narrow">
+    <h1>가게 등록하기</h1>
+    <form id="store-form" class="row g-3">
+        <div class="col-12">
+            <label class="form-label" for="name">가게 이름</label>
+            <input class="form-control" id="name" name="name" maxlength="100" required>
+        </div>
+        <div class="col-12">
+            <label class="form-label" for="address">주소</label>
+            <input class="form-control" id="address" name="address" maxlength="255" required>
+        </div>
+        <div class="col-12">
+            <label class="form-label" for="phone">전화번호</label>
+            <input class="form-control" id="phone" name="phone" type="tel" maxlength="20" required>
+        </div>
+        <div class="col-6">
+            <label class="form-label" for="openTime">영업 시작</label>
+            <input class="form-control" id="openTime" name="openTime" type="time" value="11:00" required>
+        </div>
+        <div class="col-6">
+            <label class="form-label" for="closeTime">영업 종료</label>
+            <input class="form-control" id="closeTime" name="closeTime" type="time" value="22:00" required>
+        </div>
+        <div class="col-6">
+            <label class="form-label" for="slotIntervalMinutes">예약 간격(분)</label>
+            <input class="form-control" id="slotIntervalMinutes" name="slotIntervalMinutes" type="number" min="10" max="240" value="60" required>
+        </div>
+        <div class="col-6">
+            <label class="form-label" for="defaultCapacity">시간대별 정원(명)</label>
+            <input class="form-control" id="defaultCapacity" name="defaultCapacity" type="number" min="1" max="500" value="20" required>
+        </div>
+        <div class="col-6">
+            <label class="form-label" for="maxPartySize">한 예약의 최대 인원</label>
+            <input class="form-control" id="maxPartySize" name="maxPartySize" type="number" min="1" max="20" value="6" required>
+        </div>
+        <div class="col-6">
+            <label class="form-label" for="depositPerPerson">1인당 예약금(원)</label>
+            <input class="form-control" id="depositPerPerson" name="depositPerPerson" type="number" min="1000" max="1000000" value="5000" required>
+        </div>
+        <div class="col-6">
+            <label class="form-label" for="bookingOpenDaysBefore">며칠 전부터 예약받나요?</label>
+            <input class="form-control" id="bookingOpenDaysBefore" name="bookingOpenDaysBefore" type="number" min="0" max="90" value="14" required>
+        </div>
+        <div class="col-6">
+            <label class="form-label" for="bookingOpenTime">예약 여는 시각</label>
+            <input class="form-control" id="bookingOpenTime" name="bookingOpenTime" type="time" value="10:00" required>
+        </div>
+        <div class="col-12">
+            <p class="form-error" role="alert" hidden></p>
+            <button class="btn btn-primary" type="submit">가게 등록하기</button>
+        </div>
+    </form>
+</main>
+<script type="module" src="/js/owner.js"></script>
+</body>
+</html>

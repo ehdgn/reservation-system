@@ -12,6 +12,9 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate # 테이블은 Flyway가 만들고, JPA는 엔티티와 일치하는지만 검사
+  web:
+    locale: ko_KR # 화면이 한국어뿐이라 브라우저 언어와 상관없이 요일 등을 한국어로 표시
+    locale-resolver: fixed
   data:
     web:
       pageable:

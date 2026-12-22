@@ -1,0 +1,146 @@
+package com.reservation.view;
+
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+import com.reservation.ApiTestSupport;
+import com.reservation.member.Role;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.MediaType;
+
+// 화면이 열리는지, 누가 볼 수 있는지, 서버가 그리는 값이 맞는지. 버튼을 눌렀을 때의 동작은 REST API 테스트가 맡는다
+class PageTest extends ApiTestSupport {
+
+    static final LocalDate DAY = LocalDate.of(2027, 3, 8);
+    static final LocalDateTime NOW = LocalDateTime.of(2027, 3, 1, 12, 0);
+
+    Cookie owner;
+    Cookie customer;
+    long storeId;
+    long reservationId;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        clock.setNow(NOW);
+        owner = signUpAndLogin("owner@test.com", Role.OWNER);
+        customer = signUpAndLogin("customer@test.com", Role.CUSTOMER);
+        storeId = createStore(owner);
+        createSlots(owner, storeId, DAY, DAY).andExpect(status().isCreated());
+        joinQueue(customer, storeId).andExpect(status().isCreated());
+        reservationId = idOf(mockMvc.perform(post("/api/v1/reservations").cookie(customer).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"slotId":%d,"partySize":2}
+                                """.formatted(slotId(storeId, DAY, 7))))
+                .andExpect(status().isCreated()).andReturn());
+    }
+
+    @Test
+    void anyone_can_browse_stores_and_slots() throws Exception {
+        mockMvc.perform(get("/")).andExpect(status().isOk()).andExpect(content().string(containsString("테스트 식당")));
+        mockMvc.perform(get("/stores/" + storeId).param("date", DAY.toString())).andExpect(status().isOk())
+                .andExpect(content().string(allOf(containsString("18자리"), containsString("20자리"),
+                        containsString("로그인하고 예약하기"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/login", "/signup", "/css/app.css", "/js/app.js", "/js/booking.js", "/favicon.svg"})
+    void public_pages_and_files_open_without_login(String path) throws Exception {
+        mockMvc.perform(get(path)).andExpect(status().isOk());
+    }
+
+    @Test
+    void pages_that_need_login_send_visitors_to_the_login_page() throws Exception {
+        mockMvc.perform(get("/reservations?page=1")).andExpect(redirectedUrl("/login?next=%2Freservations%3Fpage%3D1"));
+        mockMvc.perform(get("/owner")).andExpect(redirectedUrl("/login?next=%2Fowner"));
+        mockMvc.perform(get("/api/v1/members/me")).andExpect(status().isUnauthorized()); // API는 그대로 401
+    }
+
+    @Test
+    void wrong_role_or_other_owner_cannot_open_owner_pages() throws Exception {
+        mockMvc.perform(get("/owner/stores/" + storeId).cookie(customer)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/reservations").cookie(owner)).andExpect(status().isForbidden());
+
+        Cookie other = signUpAndLogin("other@test.com", Role.OWNER);
+        mockMvc.perform(get("/owner/stores/" + storeId).cookie(other)).andExpect(status().isForbidden())
+                .andExpect(content().string(allOf(containsString("볼 수 없는 페이지"), not(containsString("010-1234-5678")))));
+    }
+
+    @Test
+    void my_reservations_show_how_much_is_refunded() throws Exception {
+        mockMvc.perform(get("/reservations").cookie(customer)).andExpect(status().isOk())
+                .andExpect(content().string(allOf(containsString("결제 대기"), containsString("결제하기"),
+                        containsString("3월 8일 (월) 18:00"))));
+
+        jdbcTemplate.update("UPDATE reservations SET status = 'CONFIRMED' WHERE id = ?", reservationId);
+        mockMvc.perform(get("/reservations").cookie(customer))
+                .andExpect(content().string(allOf(containsString("예약 확정"), containsString("data-refund=\"10000\""))));
+
+        clock.setNow(DAY.atTime(17, 0)); // 24시간 이내
+        mockMvc.perform(get("/reservations").cookie(customer))
+                .andExpect(content().string(allOf(containsString("data-refund=\"5000\""), containsString("예약 취소"))));
+
+        clock.setNow(DAY.atTime(18, 0)); // 시작함
+        mockMvc.perform(get("/reservations").cookie(customer)).andExpect(content().string(not(containsString("예약 취소"))));
+    }
+
+    @Test
+    void owner_sees_reservations_and_can_mark_visits_only_after_the_start() throws Exception {
+        jdbcTemplate.update("UPDATE reservations SET status = 'CONFIRMED' WHERE id = ?", reservationId);
+        String url = "/owner/stores/" + storeId + "?date=" + DAY;
+
+        mockMvc.perform(get("/owner").cookie(owner)).andExpect(content().string(containsString("테스트 식당")));
+        mockMvc.perform(get(url).cookie(owner)).andExpect(status().isOk())
+                .andExpect(content().string(allOf(containsString("테스트 2명"), containsString("010-1234-5678"),
+                        not(containsString("data-status=\"NO_SHOW\"")))));
+
+        clock.setNow(DAY.atTime(18, 0));
+        mockMvc.perform(get(url).cookie(owner)).andExpect(content().string(containsString("data-status=\"NO_SHOW\"")));
+        mockMvc.perform(get("/owner/stores/new").cookie(owner)).andExpect(status().isOk());
+    }
+
+    @Test
+    void restricted_customer_is_told_before_waiting_in_line() throws Exception {
+        jdbcTemplate.update("UPDATE members SET restricted_until = ? WHERE email = 'customer@test.com'", NOW.plusDays(3));
+
+        mockMvc.perform(get("/stores/" + storeId).param("date", DAY.toString()).cookie(customer))
+                .andExpect(content().string(allOf(containsString("3월 4일 12시 00분"), not(containsString("예약하기</button>")))));
+
+        clock.setNow(NOW.plusDays(3));
+        mockMvc.perform(get("/stores/" + storeId).param("date", DAY.toString()).cookie(customer))
+                .andExpect(content().string(allOf(not(containsString("id=\"restriction\"")), containsString("예약하기</button>"))));
+    }
+
+    @Test
+    void errors_are_shown_as_a_page() throws Exception {
+        mockMvc.perform(get("/stores/999999999")).andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                .andExpect(content().string(containsString("찾을 수 없는 페이지")));
+        mockMvc.perform(get("/stores/" + storeId).param("date", "abc")).andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("주소를 확인해 주세요")));
+    }
+
+    @Test
+    void store_name_is_escaped() throws Exception {
+        jdbcTemplate.update("UPDATE stores SET name = '<script>alert(1)</script>' WHERE id = ?", storeId);
+
+        for (String path : new String[]{"/", "/stores/" + storeId}) {
+            mockMvc.perform(get(path)).andExpect(content().string(allOf(
+                    not(containsString("<script>alert(1)")), containsString("&lt;script&gt;alert(1)"))));
+        }
+    }
+}

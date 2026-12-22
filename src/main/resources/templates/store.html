@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head(${store.name})}"></head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main class="container">
+    <h1 th:text="${store.name}">가게</h1>
+    <p class="store-facts">
+        <span th:text="${store.address}">주소</span>
+        <span th:text="|영업 ${store.openTime}~${store.closeTime}|">영업 11:00~22:00</span>
+        <a th:href="|tel:${store.phone}|" th:text="${store.phone}">02-000-0000</a>
+    </p>
+
+    <p th:replace="~{fragments :: restriction}"></p>
+    <p sec:authorize="hasRole('OWNER')" class="notice">사장님 계정으로는 예약할 수 없습니다. 예약하려면 손님 계정으로 로그인해 주세요.</p>
+
+    <h2 id="days-title">날짜</h2>
+    <nav class="days" aria-labelledby="days-title">
+        <a th:each="day : ${days}" th:href="@{/stores/{id}(id=${store.id},date=${day})}"
+           th:aria-current="${day == date} ? 'date' : null">
+            <span th:text="${#temporals.format(day, 'E')}">월</span>
+            <strong th:text="${#temporals.format(day, 'M.d')}">3.8</strong>
+        </a>
+    </nav>
+
+    <p th:if="${slots.empty}" class="empty">이 날짜에는 예약할 수 있는 시간이 없습니다. 다른 날짜를 골라 주세요.</p>
+
+    <form th:unless="${slots.empty}" id="booking" class="booking"
+          th:data-store-id="${store.id}" th:data-date="${date}" th:data-deposit="${store.depositPerPerson}"
+          th:data-opens-at="${opensAtMillis}" th:data-line-opens-at="${lineOpensAtMillis}" th:data-server-now="${serverNow}">
+        <div class="party">
+            <label for="party-size">인원</label>
+            <select id="party-size" class="form-select">
+                <option th:each="n : ${#numbers.sequence(1, store.maxPartySize)}" th:value="${n}" th:text="|${n}명|"
+                        th:selected="${n == 2}">2명</option>
+            </select>
+        </div>
+
+        <fieldset>
+            <legend>시간</legend>
+            <div class="slots">
+                <label th:each="slot : ${slots}" class="slot" th:data-remaining="${slot.remaining}" th:data-started="${slot.started}">
+                    <input type="radio" name="slotId" th:value="${slot.id}" required>
+                    <span class="slot-body">
+                        <strong th:text="${slot.startTime}">18:00</strong>
+                        <span class="slot-left" th:text="${slot.started} ? '지난 시간' : (${slot.remaining} == 0 ? '마감' : |${slot.remaining}자리|)">12자리</span>
+                    </span>
+                </label>
+            </div>
+        </fieldset>
+
+        <p class="opening" id="opening" hidden></p>
+        <p class="form-error" role="alert" hidden></p>
+
+        <th:block th:if="${restrictedUntil == null}">
+            <button sec:authorize="!isAuthenticated()" type="submit" class="btn btn-primary btn-lg" data-login-first>로그인하고 예약하기</button>
+            <button sec:authorize="hasRole('CUSTOMER')" type="submit" class="btn btn-primary btn-lg">예약하기</button>
+        </th:block>
+        <p class="terms">
+            예약금은 1인당 <span th:text="${#numbers.formatInteger(store.depositPerPerson, 1, 'COMMA')}">5,000</span>원입니다.
+            방문 24시간 전까지 취소하면 전액, 그 뒤에는 절반을 돌려드립니다. 오지 않으면 돌려드리지 않습니다.
+        </p>
+    </form>
+</main>
+
+<dialog id="queue" class="queue" aria-labelledby="queue-title">
+    <div class="ticket ticket-tall">
+        <div class="ticket-main">
+            <h2 id="queue-title" th:text="${store.name}">가게</h2>
+            <p id="queue-choice"></p>
+        </div>
+        <div class="ticket-stub">
+            <p id="queue-label">줄을 서고 있습니다</p>
+            <p class="queue-number" id="queue-number" hidden></p>
+            <p id="queue-hint" role="status"></p>
+        </div>
+    </div>
+    <button type="button" class="btn btn-light" id="queue-stop">그만 기다리기</button>
+</dialog>
+<script type="module" src="/js/booking.js"></script>
+</body>
+</html>

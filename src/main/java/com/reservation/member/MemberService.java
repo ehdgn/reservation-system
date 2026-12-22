@@ -1,5 +1,9 @@
 package com.reservation.member;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.Optional;
+
 import com.reservation.global.error.BusinessException;
 import com.reservation.global.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +18,14 @@ public class MemberService {
 
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
+    private final Clock clock;
+
+    // 지금 예약이 막혀 있으면 풀리는 시각. 세션에 담아 두면 로그인 뒤에 걸린 제한을 놓치므로 DB에서 읽는다
+    @Transactional(readOnly = true)
+    public Optional<LocalDateTime> activeRestriction(Long memberId) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        return memberRepository.findById(memberId).filter(m -> m.isRestricted(now)).map(Member::getRestrictedUntil);
+    }
 
     @Transactional
     public MemberResponse signUp(SignUpRequest request) {

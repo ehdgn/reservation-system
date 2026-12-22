@@ -1,12 +1,9 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>결제 결과</title>
-</head>
+<head th:replace="~{fragments :: head('결제 결과')}"></head>
 <body>
-<main th:switch="${status}">
+<header th:replace="~{fragments :: header}"></header>
+<main class="container narrow" th:switch="${status}">
     <div th:case="'APPROVED'">
         <h1>예약이 확정되었습니다</h1>
         <p>예약금 <span th:text="${#numbers.formatInteger(amount, 1, 'COMMA')}">0</span>원을 결제했습니다.</p>
@@ -36,6 +33,7 @@
         <p>예약이 취소되었거나 결제 시간이 지나
             <span th:text="${#numbers.formatInteger(refundAmount, 1, 'COMMA')}">0</span>원을 돌려드리는 중입니다.</p>
     </div>
+    <a class="btn btn-primary mt-3" href="/reservations">내 예약 보기</a>
 </main>
 </body>
 </html>

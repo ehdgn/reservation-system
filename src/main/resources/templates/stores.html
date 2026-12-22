@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('식당 예약')}"></head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main class="container">
+    <h1>어디서 드실래요?</h1>
+    <p th:if="${stores.empty}" class="empty">아직 등록된 식당이 없습니다.</p>
+    <ul class="store-list" th:unless="${stores.empty}">
+        <li th:each="store : ${stores}">
+            <a th:href="@{/stores/{id}(id=${store.id})}">
+                <span class="store-list-name" th:text="${store.name}">가게</span>
+                <span class="store-list-address" th:text="${store.address}">주소</span>
+                <span class="store-list-hours" th:text="|${store.openTime}~${store.closeTime}|">11:00~22:00</span>
+            </a>
+        </li>
+    </ul>
+    <nav th:replace="~{fragments :: pager(${stores}, '/')}"></nav>
+</main>
+</body>
+</html>

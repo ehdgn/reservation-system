@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title}">식당 예약</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
+          integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&amp;family=IBM+Plex+Sans+KR:wght@400;600&amp;display=swap">
+    <link rel="stylesheet" href="/css/app.css">
+    <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+<header th:fragment="header" class="site-header">
+    <nav class="container" aria-label="주 메뉴">
+        <a class="site-name" href="/">식당 예약</a>
+        <div class="site-links">
+            <a sec:authorize="hasRole('CUSTOMER')" href="/reservations">내 예약</a>
+            <a sec:authorize="hasRole('OWNER')" href="/owner">내 가게</a>
+            <a sec:authorize="!isAuthenticated()" href="/login">로그인</a>
+            <a sec:authorize="!isAuthenticated()" href="/signup">회원가입</a>
+            <button sec:authorize="isAuthenticated()" type="button" class="link-button" id="logout">로그아웃</button>
+        </div>
+    </nav>
+</header>
+
+<nav th:fragment="pager(page, path)" th:if="${page.totalPages > 1}" class="pager" aria-label="페이지 이동">
+    <a th:if="${page.hasPrevious()}" th:href="@{${path}(page=${page.number - 1})}">이전</a>
+    <span th:text="|${page.totalPages}쪽 중 ${page.number + 1}쪽|">3쪽 중 1쪽</span>
+    <a th:if="${page.hasNext()}" th:href="@{${path}(page=${page.number + 1})}">다음</a>
+</nav>
+
+<p th:fragment="restriction" th:if="${restrictedUntil != null}" class="notice notice-danger" id="restriction">
+    예약하고 오지 않은 일이 두 번 있어
+    <strong th:text="${#temporals.format(restrictedUntil, 'M월 d일 H시 mm분')}">1월 21일 12시</strong>까지 새로 예약할 수 없습니다.
+    이미 결제한 예약은 그대로 방문하시면 됩니다.
+</p>
+</body>
+</html>
