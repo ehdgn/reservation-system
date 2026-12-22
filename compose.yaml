@@ -10,7 +10,7 @@ services:
       MYSQL_ROOT_PASSWORD: root
       TZ: Asia/Seoul
     ports:
-      - "3307:3306" # PC에 설치된 MySQL(3306)과 겹치지 않도록 3307로 노출
+      - "127.0.0.1:3307:3306" # 이 컴퓨터에서만 접속. PC에 설치된 MySQL(3306)과 겹치지 않도록 3307로 노출
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
@@ -21,7 +21,7 @@ services:
   redis:
     image: redis:7.4
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379" # 비밀번호가 없고 로그인 세션이 들어 있어 밖에서 접속하지 못하게 한다
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -37,6 +37,7 @@ services:
       REDIS_HOST: redis
       # 같은 폴더의 .env 파일에서 읽는다 (.env는 커밋하지 않음)
       KAKAOPAY_SECRET_KEY: ${KAKAOPAY_SECRET_KEY:-}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080} # 결제 후 돌아올 주소. 배포하면 실제 주소로 바꿔야 결제가 끝난다
       KAKAOPAY_BASE_URL: ${KAKAOPAY_BASE_URL:-https://open-api.kakaopay.com}
     ports:
       - "8080:8080"

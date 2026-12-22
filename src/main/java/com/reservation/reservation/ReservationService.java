@@ -132,9 +132,11 @@ public class ReservationService {
         // 예약 취소와 "환불할 것" 기록을 한 트랜잭션에 묶는다. 카카오페이 호출은 PaymentService.finishPending()이 뒤에서 한다.
         // 여기서 바로 환불을 부르면, 환불은 됐는데 취소가 롤백되거나 취소만 되고 환불을 잊는 일이 생긴다
         if (target == ReservationStatus.CANCELED) {
+            // 가게 사정으로 취소하면 언제든 전액. 손님 잘못이 아닌데 절반을 잃으면 안 된다
+            boolean byStore = isStoreOwner(reservation, loginMemberId);
             paymentRepository.findByReservationIdAndStatus(reservationId, PaymentStatus.APPROVED).ifPresent(payment ->
-                    paymentRepository.requestRefund(payment.getId(),
-                            RefundPolicy.refundAmount(payment.getAmount(), now, reservation.getTimeSlot().startsAt()), now));
+                    paymentRepository.requestRefund(payment.getId(), byStore ? payment.getAmount()
+                            : RefundPolicy.refundAmount(payment.getAmount(), now, reservation.getTimeSlot().startsAt()), now));
         }
         if (target == ReservationStatus.NO_SHOW) {
             penalizeNoShow(reservation, now);
@@ -177,8 +179,13 @@ public class ReservationService {
     // 예약 행을 먼저, 결제 행을 나중에 바꾼다 (취소와 같은 순서). 순서가 다르면 취소와 겹칠 때 데드락이 난다
     @Transactional
     public void confirmPaid(Payment payment, LocalDateTime approvedAt) {
-        LocalDateTime now = LocalDateTime.now(clock);
         Long reservationId = payment.getReservation().getId();
+        // 슬롯을 잠근 "뒤에" 시각을 읽는다. 먼저 읽으면 그 사이 만료 시각에 온 새 예약이 이 자리를 가져가도 모르고 확정해 초과 예약이 된다.
+        // 예약 → 슬롯 순서로 잠근다: 다른 상태 변경도 예약을 바꾸면서 외래키 확인으로 슬롯을 잠그므로, 순서가 다르면 데드락이 난다
+        Reservation reservation = reservationRepository.findByIdForUpdate(reservationId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "예약 " + reservationId));
+        timeSlotRepository.findByIdForUpdate(reservation.getTimeSlot().getId());
+        LocalDateTime now = LocalDateTime.now(clock);
         boolean confirmed = reservationRepository.changeStatus(
                 reservationId, ReservationStatus.HOLD, ReservationStatus.CONFIRMED, now) == 1;
         if (paymentRepository.markApproved(payment.getId(), approvedAt, now) == 0) {

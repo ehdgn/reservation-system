@@ -124,6 +124,20 @@ class AuthApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.error.code").value("EMAIL_DUPLICATED"));
     }
 
+    // 한글은 한 글자가 3바이트라 글자 수 제한(64자)만으로는 BCrypt의 72바이트를 넘을 수 있다
+    @Test
+    void password_longer_than_72_bytes_is_rejected_not_500() throws Exception {
+        String json = """
+                {"email":"customer@test.com","password":"%s","name":"테스트","phone":"010-1234-5678","role":"CUSTOMER"}
+                """;
+        mockMvc.perform(post("/api/v1/members").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json.formatted("가".repeat(25))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        mockMvc.perform(post("/api/v1/members").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json.formatted("가".repeat(24))))
+                .andExpect(status().isCreated());
+        login("customer@test.com", "가".repeat(24));
+    }
+
     @Test
     void invalid_sign_up_input_returns_400_with_field_details() throws Exception {
         mockMvc.perform(post("/api/v1/members").with(csrf())

@@ -1,5 +1,6 @@
 package com.reservation.member;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -16,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MemberService {
 
+    private static final int BCRYPT_MAX_BYTES = 72; // 넘으면 PasswordEncoder가 예외를 던져 500이 된다
+
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
@@ -29,6 +32,9 @@ public class MemberService {
 
     @Transactional
     public MemberResponse signUp(SignUpRequest request) {
+        if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "비밀번호가 너무 깁니다. 한글은 24자까지 쓸 수 있습니다");
+        }
         if (memberRepository.existsByEmail(request.email())) {
             throw new BusinessException(ErrorCode.EMAIL_DUPLICATED, request.email());
         }

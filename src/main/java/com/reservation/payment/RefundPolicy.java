@@ -12,7 +12,10 @@ public final class RefundPolicy {
 
     // 시작 24시간 전까지(정각 포함) 전액, 그 뒤 시작 전까지 절반(원 단위 버림)
     public static int refundAmount(int paidAmount, LocalDateTime now, LocalDateTime slotStartsAt) {
-        boolean fullRefund = !now.isAfter(slotStartsAt.minusHours(FULL_REFUND_HOURS));
-        return fullRefund ? paidAmount : paidAmount / 2;
+        return now.isAfter(fullRefundUntil(slotStartsAt)) ? paidAmount / 2 : paidAmount;
+    }
+
+    public static LocalDateTime fullRefundUntil(LocalDateTime slotStartsAt) {
+        return slotStartsAt.minusHours(FULL_REFUND_HOURS);
     }
 }

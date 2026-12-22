@@ -112,6 +112,12 @@ public class Store extends BaseTimeEntity {
         this.bookingOpenTime = bookingOpenTime;
     }
 
+    public void changeInfo(String name, String address, String phone) {
+        this.name = Objects.requireNonNull(name, "가게 이름은 필수입니다");
+        this.address = address;
+        this.phone = phone;
+    }
+
     // 이 날짜 슬롯의 예약 오픈 시각 = (방문일 - N일)의 오픈 시각. 저장하지 않고 계산한다 (정규화). 몰림 테스트의 기준 시각
     public LocalDateTime bookingOpensAt(LocalDate slotDate) {
         return bookingOpensAt(slotDate, bookingOpenDaysBefore, bookingOpenTime);

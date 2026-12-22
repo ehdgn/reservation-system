@@ -67,16 +67,18 @@ HOLD(결제 대기, 10분) ──결제──▶ CONFIRMED ──방문──▶
 | 전이 | 누가 | 시간 조건 | 슬롯 락 | 구현 주차 |
 |---|---|---|---|---|
 | (없음) → `HOLD` | 손님 | 예약 오픈 이후, 슬롯 시작 전 | **필요** (자리를 차지함) | 2·4주차 |
-| `HOLD` → `CONFIRMED` | 결제 승인 | 만료 전 | 불필요* | 7주차 |
+| `HOLD` → `CONFIRMED` | 결제 승인 | 만료 전 | **필요*** (예약 → 슬롯 순서) | 7주차, 12-22 수정 |
 | `HOLD` → `EXPIRED` | 만료 스케줄러 | 만료 시각 지남 | 불필요 | 7주차 |
 | `HOLD` → `CANCELED` | 해당 손님 | 만료 전 | 불필요 | 4주차 |
 | `CONFIRMED` → `CANCELED` | 해당 손님 | 슬롯 시작 전 (환불은 7주차) | 불필요 | 4주차 |
+| `CONFIRMED` → `CANCELED` | 해당 가게 사장님 | 슬롯 시작 전, **항상 전액 환불** | 불필요 | 12-22 |
 | `CONFIRMED` → `VISITED` | 해당 가게 사장님 | 슬롯 시작 이후 | 불필요 | 4주차 |
 | `CONFIRMED` → `NO_SHOW` | 해당 가게 사장님 | 슬롯 시작 이후 | 불필요 | 4주차 |
 | 정원 변경 (슬롯) | 해당 가게 사장님 | - | **필요** (정원을 줄임) | 4주차 |
 
 - **슬롯 락이 필요한 기준:** "자리를 차지하거나 정원을 줄여서 초과 예약을 만들 수 있는 작업"만. 취소·방문·노쇼·만료는 자리를 늘리지 않으므로 락 대신 **조건부 UPDATE**(`WHERE id = ? AND status = 현재상태`)로 동시 변경을 막음. 바뀐 행이 0건이면 다른 요청이 먼저 바꾼 것 → 409.
-- \* `HOLD` → `CONFIRMED`도 자리를 새로 차지하지 않음(이미 HOLD로 차지 중). 대신 조건에 "만료 전"을 넣어, 만료와 경합하면 0건 → 자동 환불 (0주차 결정).
+- \* 처음에는 "이미 차지한 자리라 불필요"로 정했으나 틀렸음. 시각을 읽은 뒤 만료 시각에 온 새 예약이 먼저 자리를 가져가면 초과 예약이 됨(테스트로 재현). 슬롯을 잠근 **뒤에** 시각을 읽고, 만료됐으면 0건 → 자동 환불.
+- `HOLD` 만료 시각은 10분 뒤와 슬롯 시작 중 빠른 쪽.
 - 만료된 `HOLD`는 스케줄러가 치우기 전에도 **조회 시 `EXPIRED`로 보여줌**(유효 예약 정의와 일치).
 
 ### 불변식 (모든 동시성 테스트와 k6 실행 후 자동 검사)
@@ -185,7 +187,7 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
 | GET | `/api/v1/stores` | 가게 목록 | 누구나 |
 | GET | `/api/v1/stores/{storeId}` | 가게 상세 | 누구나 |
 | POST | `/api/v1/stores` | 가게 등록 | 사장님 |
-| PATCH | `/api/v1/stores/{storeId}` | 가게 정보·영업 설정 수정 | 해당 사장님 |
+| PATCH | `/api/v1/stores/{storeId}` | 가게 이름·주소·전화번호 수정. 영업 설정은 기존 시간대·예약과 어긋날 수 있어 받지 않음 | 해당 사장님 |
 | GET | `/api/v1/stores/{storeId}/slots?date=2026-12-24` | 날짜별 시간대와 남은 인원 | 누구나 |
 | POST | `/api/v1/stores/{storeId}/slots` | 기간을 지정해 슬롯 일괄 생성 | 해당 사장님 |
 | PATCH | `/api/v1/stores/{storeId}/slots/{slotId}` | 슬롯 정원 변경. 현재 유효 예약 인원보다 작으면 `409` | 해당 사장님 |
@@ -195,7 +197,7 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
 | POST | `/api/v1/reservations` | 예약 생성(`HOLD`). 본문 `slotId`, `partySize`. 대기열 입장권이 없으면 `429`, 노쇼로 제한 중이면 `403` | 손님 |
 | GET | `/api/v1/reservations/{reservationId}` | 예약 상세 | 본인, 해당 사장님 |
 | GET | `/api/v1/members/me/reservations` | 내 예약 목록 | 회원 |
-| PATCH | `/api/v1/reservations/{reservationId}` | 상태 변경. 손님은 `CANCELED`, 사장님은 `VISITED`나 `NO_SHOW`. 허용되지 않는 변경은 `409` | 본인, 해당 사장님 |
+| PATCH | `/api/v1/reservations/{reservationId}` | 상태 변경. 손님은 `CANCELED`, 사장님은 `VISITED`, `NO_SHOW`, `CANCELED`(전액 환불). 허용되지 않는 변경은 `409` | 본인, 해당 사장님 |
 | POST | `/api/v1/reservations/{reservationId}/payment` | 카카오페이 결제 준비, 결제 화면 URL 반환. 결제 서비스 장애면 `502` | 본인 |
 | GET | `/payments/kakao/{orderId}/approve`, `/cancel`, `/fail` | 카카오페이가 브라우저를 돌려보내는 콜백. 처리 후 결과 화면으로 리다이렉트 | 주문번호(UUID)를 아는 브라우저 |
 | GET | `/payments/{orderId}` | 결제 결과 화면 (상태와 금액만) | 주문번호(UUID)를 아는 브라우저 |
@@ -329,3 +331,9 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
   - 화면 다듬기 (테스트 111개): 없는 주소는 브라우저(`Accept: text/html`)에는 오류 화면, 그 밖에는 기존 JSON. 휴대폰에서 예약 버튼을 화면 아래에 고정, 사장님 화면에 그날 손님 수 표시, 취소 전 환불이 전액인지 절반인지 이유와 함께 안내
   - 홈 화면(`/`)을 추가하고 식당 목록은 `/stores`로 옮김. 홈은 대기열과 예약 방법을 소개하고 최근 가게 4곳을 보여줌
   - 남긴 단순화: JS 동작은 자동 테스트가 없고 브라우저로만 확인
+- 2026-12-22: dev-team 두 번째 점검 (PM·Architect·Developer·QA가 코드를 읽고 검토, 테스트 124개 통과)
+  - **초과 예약 구멍 발견:** `confirmPaid`가 락 없이 먼저 읽은 시각으로 만료를 판단. QA가 지적한 순서(확정 → 예약)는 MySQL이 외래키 확인 때 슬롯에 거는 공유 락 덕분에 안전했고, 반대 순서(예약 → 확정)에서 재현됨
+  - 락 순서는 예약 → 슬롯. 슬롯을 먼저 잠그면 취소(예약 → 외래키로 슬롯)와 엇갈려 데드락이 날 수 있음 (추론, 재현하지는 않음)
+  - 목록 API의 `sort`는 무시하고 최신순 고정: `?sort=owner.phone`으로 응답에 없는 값의 순서가 새어 나감
+  - 의견이 갈린 것: 가게 수정은 PM이 반대했지만 이 문서의 API 목록에 있던 기능이라 안전한 항목만 구현
+  - 미룬 것: 회원당 결제 대기 수 제한(정책 결정 필요), HTTPS 프록시 설정 `server.forward-headers-strategy`(10주차 배포), 서버 여러 대의 시계 차이(지금은 한 대), 결제 콜백의 예상 밖 오류가 손님에게 JSON으로 보일 수 있음(미확인)

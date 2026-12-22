@@ -71,7 +71,9 @@ public class Reservation extends BaseTimeEntity {
         reservation.partySize = partySize;
         reservation.status = ReservationStatus.HOLD;
         reservation.depositAmount = timeSlot.getStore().getDepositPerPerson() * partySize;
-        reservation.holdExpiresAt = Objects.requireNonNull(now, "현재 시각은 필수입니다").plusMinutes(HOLD_MINUTES);
+        // 시작 직전 예약은 시작 시각까지만 기다린다. 시작한 뒤에 결제되면 취소도 못 하고 바로 노쇼가 될 수 있다
+        LocalDateTime expiresAt = Objects.requireNonNull(now, "현재 시각은 필수입니다").plusMinutes(HOLD_MINUTES);
+        reservation.holdExpiresAt = expiresAt.isBefore(timeSlot.startsAt()) ? expiresAt : timeSlot.startsAt();
         return reservation;
     }
 

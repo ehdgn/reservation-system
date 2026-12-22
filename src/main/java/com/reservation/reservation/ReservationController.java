@@ -10,7 +10,6 @@ import com.reservation.queue.QueueService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -55,8 +54,9 @@ public class ReservationController {
     @GetMapping("/api/v1/members/me/reservations")
     public PageResponse<ReservationResponse> myReservations(
             @AuthenticationPrincipal LoginMember loginMember,
-            @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
-        return PageResponse.from(reservationService.myReservations(loginMember.getId(), pageable));
+            @PageableDefault(size = 20) Pageable pageable) {
+        return PageResponse.from(reservationService.myReservations(loginMember.getId(),
+                PageResponse.newestFirst(pageable.getPageNumber(), pageable.getPageSize())));
     }
 
     // 사장님만 (SecurityConfig), 그중에서도 해당 가게 사장님만 (서비스)

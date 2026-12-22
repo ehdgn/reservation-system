@@ -1,6 +1,7 @@
 package com.reservation.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -20,8 +21,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import com.reservation.ApiTestSupport;
+import com.reservation.ReservationInvariants;
+import com.reservation.global.error.BusinessException;
 import com.reservation.member.Role;
 import com.reservation.payment.FakePaymentClient.Failure;
 import com.reservation.reservation.ReservationService;
@@ -31,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 결제·환불·만료. 예약 상태와 함께 "손님이 실제로 낸 돈"(가짜 카카오페이의 장부)을 항상 확인한다
 class PaymentApiTest extends ApiTestSupport {
@@ -42,24 +47,33 @@ class PaymentApiTest extends ApiTestSupport {
 
     @Autowired FakePaymentClient kakao;
     @Autowired PaymentService paymentService;
+    @Autowired PaymentRepository paymentRepository;
+    @Autowired TransactionTemplate transactionTemplate;
     @Autowired ReservationService reservationService;
 
+    Cookie owner;
     Cookie customer;
+    long storeId;
+    long slotId;
     long reservationId;
 
     @BeforeEach
     void setUp() throws Exception {
         kakao.reset();
         clock.setNow(LocalDateTime.of(2027, 2, 20, 12, 0));
-        Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
-        long storeId = createStore(owner);
+        owner = signUpAndLogin("owner@test.com", Role.OWNER);
+        storeId = createStore(owner);
         createSlots(owner, storeId, DAY, DAY).andExpect(status().isCreated());
-        long slotId = slotId(storeId, DAY, 7);
+        slotId = slotId(storeId, DAY, 7);
         customer = signUpAndLogin("customer@test.com", Role.CUSTOMER);
 
         clock.setNow(BOOKED);
+        reservationId = book();
+    }
+
+    private long book() throws Exception {
         joinQueue(customer, storeId).andExpect(status().isCreated());
-        reservationId = idOf(mockMvc.perform(post("/api/v1/reservations").cookie(customer).with(csrf())
+        return idOf(mockMvc.perform(post("/api/v1/reservations").cookie(customer).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"slotId":%d,"partySize":2}
@@ -115,6 +129,58 @@ class PaymentApiTest extends ApiTestSupport {
 
         paymentService.finishPending();
         assertState("EXPIRED", "CANCELED", 0);
+    }
+
+    // 확정이 커밋되기 전에 만료 시각이 지나면, 새 예약이 옛 HOLD를 "만료"로 읽고 같은 자리를 또 내줄 수 있다 (dev-team 점검에서 QA가 발견)
+    @Test
+    void booking_at_the_expiry_moment_never_takes_a_seat_being_confirmed() throws Exception {
+        jdbcTemplate.update("UPDATE time_slots SET capacity = 2 WHERE id = ?", slotId); // 이 예약 하나로 꽉 찬 자리
+        long rivalId = idOf(signUp("rival@test.com", Role.CUSTOMER));
+        String orderId = prepare();
+        jdbcTemplate.update("UPDATE payments SET status = 'APPROVING' WHERE order_id = ?", orderId);
+        Payment payment = paymentRepository.findByOrderId(orderId).orElseThrow();
+        clock.setNow(HOLD_EXPIRES.minusNanos(1_000_000));
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<Long> rival = transactionTemplate.execute(tx -> {
+                reservationService.confirmPaid(payment, BOOKED);
+                clock.setNow(HOLD_EXPIRES); // 아직 커밋 전
+                Future<Long> booking = pool.submit(() -> reservationService.hold(rivalId, slotId, 2));
+                waitBriefly(booking);
+                return booking;
+            });
+            assertThatThrownBy(() -> rival.get(30, TimeUnit.SECONDS)).hasRootCauseInstanceOf(BusinessException.class)
+                    .hasMessageContaining("정원=2, 사용=2"); // 마감으로 거절
+        }
+
+        assertState("CONFIRMED", "APPROVED", 0);
+        ReservationInvariants.assertHold(jdbcTemplate, HOLD_EXPIRES);
+    }
+
+    // 반대 순서: 확정 쪽이 "만료 전"이라고 시각을 읽은 직후, 만료 시각에 온 새 예약이 먼저 자리를 가져갔다
+    @Test
+    void confirming_after_the_seat_was_given_away_is_refunded() throws Exception {
+        jdbcTemplate.update("UPDATE time_slots SET capacity = 2 WHERE id = ?", slotId);
+        long rivalId = idOf(signUp("rival@test.com", Role.CUSTOMER));
+        String orderId = prepare();
+        jdbcTemplate.update("UPDATE payments SET status = 'APPROVING' WHERE order_id = ?", orderId);
+        Payment payment = paymentRepository.findByOrderId(orderId).orElseThrow();
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<?> confirming = transactionTemplate.execute(tx -> {
+                clock.setNow(HOLD_EXPIRES);
+                reservationService.hold(rivalId, slotId, 2);
+                clock.setNow(HOLD_EXPIRES.minusNanos(1_000_000)); // 확정 쪽이 조금 먼저 읽은 시각
+                Future<?> confirm = pool.submit(() -> reservationService.confirmPaid(payment, BOOKED));
+                waitBriefly(confirm);
+                clock.setNow(HOLD_EXPIRES);
+                return confirm;
+            });
+            confirming.get(30, TimeUnit.SECONDS);
+        }
+
+        ReservationInvariants.assertHold(jdbcTemplate, HOLD_EXPIRES);
+        assertThat(paymentStatus(orderId)).as("자리를 못 받은 손님은 전액 환불").isEqualTo("REFUND_PENDING");
     }
 
     @Test
@@ -218,6 +284,43 @@ class PaymentApiTest extends ApiTestSupport {
         assertState("CANCELED", "PARTIAL_CANCELED", DEPOSIT / 2);
     }
 
+    // 가게 사정이면 당일이라도 손님이 손해 보지 않는다
+    @Test
+    void cancellation_by_the_store_always_refunds_everything() throws Exception {
+        callback(prepare(), "approve?pg_token=token");
+        clock.setNow(DAY.atTime(17, 0));
+
+        changeStatus(owner, "CANCELED");
+        paymentService.finishPending();
+
+        assertState("CANCELED", "CANCELED", 0);
+    }
+
+    @Test
+    void no_show_is_never_refunded() throws Exception {
+        callback(prepare(), "approve?pg_token=token");
+        clock.setNow(DAY.atTime(18, 0));
+
+        changeStatus(owner, "NO_SHOW");
+        paymentService.finishPending();
+
+        assertState("NO_SHOW", "APPROVED", DEPOSIT);
+    }
+
+    // 17:55에 잡은 18:00 자리는 18:05가 아니라 18:00까지만 결제할 수 있다
+    @Test
+    void seat_booked_just_before_the_start_cannot_be_paid_after_it() throws Exception {
+        clock.setNow(DAY.atTime(17, 55));
+        reservationId = book();
+        String orderId = prepare();
+
+        clock.setNow(DAY.atTime(18, 0));
+        callback(orderId, "approve?pg_token=token");
+
+        assertThat(kakao.approveCalls).hasValue(0);
+        assertThat(paymentStatus(orderId)).isEqualTo("FAILED");
+    }
+
     // 50% 환불이 됐는데 응답만 못 받았다. 확인 없이 다시 보내면 전액이 환불된다
     @Test
     void refund_timeout_does_not_refund_twice() throws Exception {
@@ -288,12 +391,26 @@ class PaymentApiTest extends ApiTestSupport {
     }
 
     private void cancelReservation() {
+        changeStatus(customer, "CANCELED");
+    }
+
+    private void changeStatus(Cookie who, String target) {
         try {
-            mockMvc.perform(patch("/api/v1/reservations/" + reservationId).cookie(customer).with(csrf())
+            mockMvc.perform(patch("/api/v1/reservations/" + reservationId).cookie(who).with(csrf())
                             .contentType(MediaType.APPLICATION_JSON).content("""
-                                    {"status":"CANCELED"}
-                                    """))
+                                    {"status":"%s"}
+                                    """.formatted(target)))
                     .andExpect(status().isOk());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void waitBriefly(Future<?> future) {
+        try {
+            future.get(1, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            // 락을 기다리는 중 (정상)
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

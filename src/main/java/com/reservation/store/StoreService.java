@@ -1,5 +1,6 @@
 package com.reservation.store;
 
+import java.time.LocalTime;
 import java.util.List;
 
 import com.reservation.global.error.BusinessException;
@@ -38,7 +39,27 @@ public class StoreService {
                 .bookingOpenDaysBefore(request.bookingOpenDaysBefore())
                 .bookingOpenTime(request.bookingOpenTime())
                 .build();
+        // 영업 시간은 나중에 바꿀 수 없으므로, 예약을 한 건도 받을 수 없는 설정은 등록할 때 막는다
+        List<LocalTime> starts = store.slotStartTimes();
+        if (starts.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "예약 간격이 영업 시간보다 깁니다");
+        }
+        if (request.bookingOpenDaysBefore() == 0 && !request.bookingOpenTime().isBefore(starts.getLast())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    "당일 예약만 받는 가게는 마지막 시간대(" + starts.getLast() + ")보다 일찍 예약을 열어야 합니다");
+        }
         return StoreResponse.from(storeRepository.save(store));
+    }
+
+    @Transactional
+    public StoreResponse update(Long ownerId, Long storeId, UpdateStoreRequest request) {
+        Store store = storeRepository.findById(storeId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "가게 " + storeId));
+        if (!store.getOwner().getId().equals(ownerId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "가게 " + storeId + "의 사장님이 아닙니다");
+        }
+        store.changeInfo(request.name(), request.address(), request.phone());
+        return StoreResponse.from(store);
     }
 
     // 응답 DTO로 바꾸는 일까지 트랜잭션 안에서 끝낸다 (open-in-view를 꺼서 트랜잭션 밖에서는 지연 로딩이 안 됨)

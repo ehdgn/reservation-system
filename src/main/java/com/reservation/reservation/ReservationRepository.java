@@ -5,11 +5,13 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -82,6 +84,11 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             where r.id = :id and r.status = com.reservation.reservation.ReservationStatus.HOLD and r.holdExpiresAt <= :now
             """)
     int expireHold(@Param("id") Long id, @Param("now") LocalDateTime now);
+
+    // 결제 확정용 (ReservationService.confirmPaid)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from Reservation r where r.id = :id")
+    Optional<Reservation> findByIdForUpdate(@Param("id") Long id);
 
     // 상세 조회·상태 변경용. 슬롯·가게를 한 번에 가져와 권한 확인 때 추가 쿼리가 나가지 않게 한다
     @Query("select r from Reservation r join fetch r.timeSlot s join fetch s.store where r.id = :id")

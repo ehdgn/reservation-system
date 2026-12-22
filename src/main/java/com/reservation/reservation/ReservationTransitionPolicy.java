@@ -18,9 +18,11 @@ final class ReservationTransitionPolicy {
                       LocalDateTime now, LocalDateTime slotStartsAt) {
         switch (target) {
             case CANCELED -> {
-                // 손님 본인만. 결제 전(HOLD)이든 후(CONFIRMED)든 슬롯 시작 전이면 취소 가능 (환불 금액은 RefundPolicy)
-                requireActor(isCustomer, "예약한 손님만 취소할 수 있습니다");
-                requireFrom(current, target, ReservationStatus.HOLD, ReservationStatus.CONFIRMED);
+                // 손님 본인은 결제 전(HOLD)이든 후(CONFIRMED)든 가능 (환불 금액은 RefundPolicy).
+                // 가게 사장님은 결제된 예약만 가능하고 전액 환불. 결제 전 예약은 10분 뒤 저절로 풀린다
+                requireActor(isCustomer || isStoreOwner, "예약한 손님이나 가게 사장님만 취소할 수 있습니다");
+                if (isStoreOwner) requireFrom(current, target, ReservationStatus.CONFIRMED);
+                else requireFrom(current, target, ReservationStatus.HOLD, ReservationStatus.CONFIRMED);
                 if (!now.isBefore(slotStartsAt)) {
                     throw invalid(current, target, "이미 시작된 예약은 취소할 수 없습니다");
                 }

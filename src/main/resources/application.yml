@@ -22,6 +22,7 @@ spring:
     redis:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}
+      timeout: 2s # 기본 60초. Redis가 멈추면 요청이 오래 매달리지 않고 빨리 실패하게 한다
 
 # 대기열 (PLAN.md 5장 ②)
 queue:

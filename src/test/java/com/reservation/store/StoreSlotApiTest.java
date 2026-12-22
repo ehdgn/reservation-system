@@ -3,6 +3,7 @@ package com.reservation.store;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -28,6 +29,7 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
 
 class StoreSlotApiTest extends ApiTestSupport {
 
@@ -78,6 +80,64 @@ class StoreSlotApiTest extends ApiTestSupport {
                         .content(STORE_JSON.replace("\"closeTime\":\"22:00\"", "\"closeTime\":\"10:00\"")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
+    // 예약을 한 건도 받을 수 없는 설정: 간격이 영업 시간보다 길거나, 당일 마지막 시간대가 지난 뒤에 예약이 열린다
+    @Test
+    void store_that_could_never_take_a_booking_is_rejected() throws Exception {
+        Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
+        String sameDay = STORE_JSON.replace("\"bookingOpenDaysBefore\":14", "\"bookingOpenDaysBefore\":0");
+
+        for (String json : new String[]{
+                STORE_JSON.replace("22:00", "13:00").replace("\"slotIntervalMinutes\":60", "\"slotIntervalMinutes\":240"),
+                sameDay.replace("10:00", "21:00")}) {
+            createStoreRequest(owner, json).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        }
+        createStoreRequest(owner, sameDay.replace("10:00", "20:59")).andExpect(status().isCreated());
+    }
+
+    private ResultActions createStoreRequest(Cookie owner, String json) throws Exception {
+        return mockMvc.perform(post("/api/v1/stores").cookie(owner).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    // 정렬을 받아 주면 응답에 없는 사장님 연락처의 순서가 새어 나가고, 없는 필드 이름은 500이 된다
+    @Test
+    void list_ignores_requested_sort_and_survives_huge_pages() throws Exception {
+        Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
+        createStore(owner);
+        long latest = createStore(owner);
+
+        for (String sort : new String[]{"id,asc", "owner.phone", "nope"}) {
+            mockMvc.perform(get("/api/v1/stores").param("sort", sort)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[0].id").value(latest));
+        }
+        mockMvc.perform(get("/api/v1/stores").param("page", "200000000")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty());
+    }
+
+    @Test
+    void only_the_owner_can_change_store_info() throws Exception {
+        Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
+        long storeId = createStore(owner);
+
+        updateStore(signUpAndLogin("other@test.com", Role.OWNER), storeId, "뺏은 식당").andExpect(status().isForbidden());
+        updateStore(signUpAndLogin("customer@test.com", Role.CUSTOMER), storeId, "뺏은 식당").andExpect(status().isForbidden());
+        updateStore(owner, storeId, " ").andExpect(status().isBadRequest());
+        updateStore(owner, storeId, "새 이름").andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/stores/" + storeId))
+                .andExpect(jsonPath("$.name").value("새 이름"))
+                .andExpect(jsonPath("$.address").value("서울 마포구"))
+                .andExpect(jsonPath("$.phone").value("02-111-2222"))
+                .andExpect(jsonPath("$.depositPerPerson").value(5000));
+    }
+
+    private ResultActions updateStore(Cookie who, long storeId, String name) throws Exception {
+        return mockMvc.perform(patch("/api/v1/stores/" + storeId).cookie(who).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name":"%s","address":"서울 마포구","phone":"02-111-2222"}
+                        """.formatted(name)));
     }
 
     @Test
