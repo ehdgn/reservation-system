@@ -1,8 +1,13 @@
 package com.reservation.store;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.TextStyle;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 public record StoreResponse(
         Long id,
@@ -17,7 +22,8 @@ public record StoreResponse(
         int maxPartySize,
         int depositPerPerson,
         int bookingOpenDaysBefore,
-        LocalTime bookingOpenTime
+        LocalTime bookingOpenTime,
+        List<DayOfWeek> closedDays
 ) {
 
     // owner는 지연 로딩이지만 getId()는 프록시에 이미 있는 값이라 추가 쿼리가 나가지 않는다
@@ -25,12 +31,33 @@ public record StoreResponse(
         return new StoreResponse(store.getId(), store.getOwner().getId(), store.getName(), store.getAddress(),
                 store.getPhone(), store.getOpenTime(), store.getCloseTime(), store.getSlotIntervalMinutes(),
                 store.getDefaultCapacity(), store.getMaxPartySize(), store.getDepositPerPerson(),
-                store.getBookingOpenDaysBefore(), store.getBookingOpenTime());
+                store.getBookingOpenDaysBefore(), store.getBookingOpenTime(),
+                store.getClosedDays().stream().sorted().toList());
     }
 
     // 영업 종료 시각이 되는 순간부터는 닫힌 것으로 본다
-    public boolean isOpenAt(LocalTime now) {
-        return !now.isBefore(openTime) && now.isBefore(closeTime);
+    public boolean isOpenAt(LocalDateTime now) {
+        LocalTime time = now.toLocalTime();
+        return !isClosedOn(now.toLocalDate()) && !time.isBefore(openTime) && time.isBefore(closeTime);
+    }
+
+    public boolean isClosedOn(LocalDate date) {
+        return closedDays.contains(date.getDayOfWeek());
+    }
+
+    // 닫혀 있을 때 언제 여는지. 예: "준비 중, 11:00 오픈", "오늘 휴무, 수요일 11:00 오픈"
+    public String nextOpening(LocalDateTime now) {
+        LocalDate today = now.toLocalDate();
+        LocalDate day = now.toLocalTime().isBefore(openTime) ? today : today.plusDays(1);
+        while (isClosedOn(day)) day = day.plusDays(1); // 매일 쉬는 가게는 만들 수 없어 반드시 끝난다
+        String when = day.equals(today) ? "" : day.equals(today.plusDays(1)) ? "내일 "
+                : day.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN) + " ";
+        return (isClosedOn(today) ? "오늘 휴무, " : "준비 중, ") + when + openTime + " 오픈";
+    }
+
+    // 예: "월, 화"
+    public String closedDayNames() {
+        return closedDays.stream().map(day -> day.getDisplayName(TextStyle.SHORT, Locale.KOREAN)).collect(Collectors.joining(", "));
     }
 
     public LocalDateTime bookingOpensAt(LocalDate slotDate) {

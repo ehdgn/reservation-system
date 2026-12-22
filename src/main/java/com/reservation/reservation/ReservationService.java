@@ -57,6 +57,10 @@ public class ReservationService {
         if (!now.isBefore(slot.startsAt())) {
             throw new BusinessException(ErrorCode.SLOT_CLOSED, "슬롯 시작 " + slot.startsAt());
         }
+        // 시간대를 만든 뒤에 휴무일을 정했을 수 있어 예약할 때 확인한다
+        if (store.isClosedOn(slot.getSlotDate())) {
+            throw new BusinessException(ErrorCode.STORE_CLOSED, "휴무일 " + slot.getSlotDate());
+        }
         LocalDateTime opensAt = store.bookingOpensAt(slot.getSlotDate());
         if (now.isBefore(opensAt)) {
             throw new BusinessException(ErrorCode.BOOKING_NOT_OPEN, "예약 오픈 " + opensAt);

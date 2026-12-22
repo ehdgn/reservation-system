@@ -140,6 +140,44 @@ class StoreSlotApiTest extends ApiTestSupport {
                         """.formatted(name)));
     }
 
+    // 2027-03-08은 월요일
+    @Test
+    void closed_days_are_skipped_when_creating_slots() throws Exception {
+        clock.setNow(java.time.LocalDateTime.of(2027, 3, 1, 12, 0));
+        Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
+        long storeId = createStore(owner);
+        changeClosedDays(owner, storeId, "\"MONDAY\",\"TUESDAY\"").andExpect(status().isOk())
+                .andExpect(jsonPath("$.closedDays[0]").value("MONDAY")).andExpect(jsonPath("$.closedDays[1]").value("TUESDAY"));
+
+        LocalDate monday = LocalDate.of(2027, 3, 8);
+        createSlots(owner, storeId, monday, monday.plusDays(2)).andExpect(status().isCreated());
+        Integer days = jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT slot_date) FROM time_slots WHERE store_id = ?", Integer.class, storeId);
+        org.assertj.core.api.Assertions.assertThat(days).isEqualTo(1); // 수요일만
+
+        updateStore(owner, storeId, "새 이름").andExpect(status().isOk()) // 휴무일을 보내지 않으면 그대로
+                .andExpect(jsonPath("$.closedDays.length()").value(2));
+        changeClosedDays(owner, storeId, "\"SUNDAY\"").andExpect(jsonPath("$.closedDays.length()").value(1))
+                .andExpect(jsonPath("$.closedDays[0]").value("SUNDAY"));
+        changeClosedDays(owner, storeId, "").andExpect(jsonPath("$.closedDays").isEmpty());
+    }
+
+    @Test
+    void store_cannot_be_closed_every_day_or_on_an_unknown_day() throws Exception {
+        Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
+        long storeId = createStore(owner);
+        changeClosedDays(owner, storeId, "\"MONDAY\",\"TUESDAY\",\"WEDNESDAY\",\"THURSDAY\",\"FRIDAY\",\"SATURDAY\",\"SUNDAY\"")
+                .andExpect(status().isBadRequest());
+        changeClosedDays(owner, storeId, "\"HOLIDAY\"").andExpect(status().isBadRequest());
+        changeClosedDays(owner, storeId, "null").andExpect(status().isBadRequest());
+        createStoreRequest(owner, STORE_JSON.replace("\"bookingOpenDaysBefore\"", "\"closedDays\":[\"MONDAY\"],\"bookingOpenDaysBefore\""))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.closedDays[0]").value("MONDAY"));
+    }
+
+    private ResultActions changeClosedDays(Cookie who, long storeId, String days) throws Exception {
+        return mockMvc.perform(patch("/api/v1/stores/" + storeId).cookie(who).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"식당\",\"address\":\"서울\",\"phone\":\"02-111-2222\",\"closedDays\":[" + days + "]}"));
+    }
+
     @Test
     void creating_slots_twice_does_not_duplicate() throws Exception {
         Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);

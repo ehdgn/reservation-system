@@ -11,7 +11,7 @@
             <a th:href="@{/owner/stores/{id}(id=${store.id})}" th:with="v=${visits[store.id]}">
                 <span class="store-list-name" th:text="${store.name}">가게</span>
                 <span class="store-list-address" th:text="${store.address}">주소</span>
-                <span class="store-list-hours" th:text="${v == null} ? '오늘 예약 없음' : |오늘 ${v.teams}팀, ${v.guests}명|" th:classappend="${v == null} ? '' : 'has-visits'">오늘 3팀, 8명</span>
+                <span class="store-list-hours" th:text="${v == null} ? (${store.isClosedOn(today)} ? '오늘 휴무' : '오늘 예약 없음') : |오늘 ${v.teams}팀, ${v.guests}명|" th:classappend="${v == null} ? '' : 'has-visits'">오늘 3팀, 8명</span>
             </a>
         </li>
     </ul>

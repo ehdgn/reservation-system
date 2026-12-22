@@ -33,11 +33,21 @@
         <a th:href="@{/stores/{id}(id=${store.id})}">
             <span class="store-list-name" th:text="${store.name}">가게</span>
             <span class="store-list-address" th:text="${store.address}">주소</span>
-            <span class="store-list-hours" th:text="${open} ? |${store.openTime}~${store.closeTime}| : (${now.isBefore(store.openTime)} ? |준비 중, ${store.openTime} 오픈| : |준비 중, 내일 ${store.openTime} 오픈|)">11:00~22:00</span>
+            <span class="store-list-hours" th:text="${open} ? |${store.openTime}~${store.closeTime}| : ${store.nextOpening(now)}">11:00~22:00</span>
             <span class="store-list-deposit" th:text="|1인 예약금 ${#numbers.formatInteger(store.depositPerPerson, 1, 'COMMA')}원|">1인 예약금 5,000원</span>
         </a>
     </li>
 </ul>
+
+<fieldset th:fragment="closed-days(closed)" class="closed-days">
+    <legend class="form-label">매주 쉬는 요일</legend>
+    <div class="weekdays">
+        <label class="slot" th:each="day : ${T(java.time.DayOfWeek).values()}">
+            <input type="checkbox" name="closedDays" th:value="${day.name()}" th:checked="${closed != null and closed.contains(day)}">
+            <span class="slot-body"><strong th:text="${day.getDisplayName(T(java.time.format.TextStyle).SHORT, #locale)}">월</strong></span>
+        </label>
+    </div>
+</fieldset>
 
 <nav th:fragment="pager(page, path)" th:if="${page.totalPages > 1}" class="pager" aria-label="페이지 이동">
     <a th:if="${page.hasPrevious()}" th:href="@{${path}(page=${page.number - 1})}">이전</a>

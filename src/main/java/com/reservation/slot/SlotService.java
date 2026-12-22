@@ -62,6 +62,7 @@ public class SlotService {
         List<LocalTime> startTimes = store.slotStartTimes();
         List<TimeSlot> newSlots = new ArrayList<>();
         for (LocalDate date = request.from(); !date.isAfter(request.to()); date = date.plusDays(1)) {
+            if (store.isClosedOn(date)) continue;
             for (LocalTime start : startTimes) {
                 if (!existing.contains(LocalDateTime.of(date, start))) {
                     newSlots.add(new TimeSlot(store, date, start, store.getDefaultCapacity()));

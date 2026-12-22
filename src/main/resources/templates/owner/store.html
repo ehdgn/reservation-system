@@ -16,7 +16,8 @@
     <p class="day-summary" th:unless="${slots.empty}" th:text="${teams == 0} ? '확정된 예약이 없습니다.' : |손님 ${teams}팀, 모두 ${guests}명|">손님 2팀, 모두 4명</p>
     <p class="form-error" role="alert" hidden></p>
 
-    <p th:if="${slots.empty}" class="empty">이 날짜에는 예약받을 시간대가 없습니다. 아래에서 시간대를 만들어 주세요.</p>
+    <p th:if="${store.isClosedOn(date)}" class="notice">매주 쉬는 요일입니다. 새 예약은 받지 않습니다. 이미 받은 예약은 그대로 남아 있으니 필요하면 직접 취소해 주세요.</p>
+    <p th:if="${slots.empty and !store.isClosedOn(date)}" class="empty">이 날짜에는 예약받을 시간대가 없습니다. 아래에서 시간대를 만들어 주세요.</p>
     <section th:each="slot : ${slots}" class="owner-slot" th:classappend="${reservationsBySlot.containsKey(slot.id)} ? '' : 'owner-slot-empty'" th:data-slot-id="${slot.id}">
         <header>
             <h3 th:text="${slot.startTime}">18:00</h3>
@@ -55,7 +56,7 @@
     </section>
 
     <h2>시간대 만들기</h2>
-    <p>영업 시간에 맞춰 날짜마다 예약받을 시간대를 만듭니다. 이미 있는 시간대는 그대로 둡니다. 한 번에 31일까지 만들 수 있습니다.</p>
+    <p>영업 시간에 맞춰 날짜마다 예약받을 시간대를 만듭니다. 이미 있는 시간대는 그대로 두고, 쉬는 요일은 건너뜁니다. 한 번에 31일까지 만들 수 있습니다.</p>
     <form id="slots-form" class="date-range">
         <div>
             <label class="form-label" for="from">시작</label>
@@ -83,6 +84,10 @@
         <div class="col-12">
             <label class="form-label" for="phone">전화번호</label>
             <input class="form-control" id="phone" name="phone" type="tel" maxlength="20" th:value="${store.phone}" required>
+        </div>
+        <div class="col-12">
+            <fieldset th:replace="~{fragments :: closed-days(${store.closedDays})}"></fieldset>
+            <div class="form-text">쉬는 요일에는 새 예약을 받지 않습니다. 이미 받은 예약은 그대로 남습니다.</div>
         </div>
         <div class="col-12">
             <p class="form-error" role="alert" hidden></p>

@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
@@ -64,14 +63,14 @@ public class PageController {
     @GetMapping("/")
     public String home(Model model) {
         model.addAttribute("stores", storeService.popular(HOME_STORES));
-        model.addAttribute("now", LocalTime.now(clock));
+        model.addAttribute("now", LocalDateTime.now(clock));
         return "home";
     }
 
     @GetMapping("/stores")
     public String stores(@RequestParam(defaultValue = "0") int page, Model model) {
         model.addAttribute("stores", storeService.list(latest(page)));
-        model.addAttribute("now", LocalTime.now(clock));
+        model.addAttribute("now", LocalDateTime.now(clock));
         return "stores";
     }
 
@@ -97,8 +96,8 @@ public class PageController {
         model.addAttribute("store", store);
         model.addAttribute("date", selected);
         model.addAttribute("days", today.datesUntil(today.plusDays(store.bookingOpenDaysBefore() + 1)).toList());
-        // 이미 시작한 시간은 예약할 수 없으니 보여주지 않는다
-        model.addAttribute("slots", slotService.listByDate(storeId, selected).stream()
+        // 쉬는 날과 이미 시작한 시간은 예약할 수 없으니 보여주지 않는다
+        model.addAttribute("slots", store.isClosedOn(selected) ? List.of() : slotService.listByDate(storeId, selected).stream()
                 .filter(s -> now.isBefore(selected.atTime(s.startTime())))
                 .toList());
         model.addAttribute("opensAt", opensAt);
@@ -131,6 +130,7 @@ public class PageController {
     public String ownerStores(@AuthenticationPrincipal LoginMember loginMember, Model model) {
         model.addAttribute("stores", storeService.listByOwner(loginMember.getId()));
         model.addAttribute("visits", reservationService.todayVisits(loginMember.getId()));
+        model.addAttribute("today", LocalDate.now(clock));
         return "owner/stores";
     }
 

@@ -24,6 +24,7 @@ public enum ErrorCode {
     SLOT_FULL(HttpStatus.CONFLICT, "남은 자리가 부족합니다."),
     PARTY_SIZE_EXCEEDED(HttpStatus.BAD_REQUEST, "한 번에 예약할 수 있는 인원을 넘었습니다."),
     BOOKING_NOT_OPEN(HttpStatus.CONFLICT, "아직 예약이 열리지 않았습니다."),
+    STORE_CLOSED(HttpStatus.CONFLICT, "가게가 쉬는 날입니다. 다른 날짜를 골라 주세요."),
     SLOT_CLOSED(HttpStatus.CONFLICT, "이미 시작된 시간대는 예약할 수 없습니다."),
     DUPLICATE_RESERVATION(HttpStatus.CONFLICT, "이미 이 시간대에 예약이 있습니다."),
     UNPAID_RESERVATION_EXISTS(HttpStatus.CONFLICT, "결제를 기다리는 예약이 있습니다. 먼저 결제하거나 취소해 주세요."),

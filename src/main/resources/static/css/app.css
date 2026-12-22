@@ -99,6 +99,8 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .days a:hover { background: #edf2f0; }
 .days .sunday { color: #b3261e; }
 .days .saturday { color: #1d5a9e; }
+.days .closed-day { color: #66756f; }
+.days .closed-day strong { text-decoration: line-through; }
 .days a[aria-current] { background: var(--leaf); color: #fff; }
 .days strong { font-family: var(--display); font-weight: 400; font-size: 1.35rem; line-height: 1.2; }
 .booking { display: grid; gap: 1.5rem; margin-top: 1.5rem; }
@@ -116,6 +118,8 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .slot input:disabled { cursor: not-allowed; }
 .slot input:disabled + .slot-body { border-color: var(--line); color: #66756f; }
 .booking > p { margin: 0; }
+.weekdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: .35rem; }
+.closed-days legend { font-family: inherit; font-size: 1rem; }
 .roles { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 #store-form fieldset + fieldset { margin-top: 1.5rem; }
 #store-form legend { margin-bottom: 0; }

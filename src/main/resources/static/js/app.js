@@ -69,6 +69,11 @@ export function values(form) {
     const result = {};
     for (const input of form.elements) {
         if (!input.name || (input.type === 'radio' && !input.checked)) continue;
+        if (input.type === 'checkbox') { // 여러 개 고르는 칸은 목록으로 보낸다. 하나도 안 골라도 빈 목록
+            result[input.name] ??= [];
+            if (input.checked) result[input.name].push(input.value);
+            continue;
+        }
         result[input.name] = input.type === 'number' ? input.valueAsNumber : input.value;
     }
     return result;

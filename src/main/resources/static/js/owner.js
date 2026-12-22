@@ -45,7 +45,7 @@ if (page) {
         run(slotsForm.querySelector('button'), document.getElementById('slots-error'), async () => {
             const {from, to} = values(slotsForm);
             const {created} = await api('POST', `/stores/${storeId}/slots`, {from, to});
-            result.textContent = created ? `시간대 ${created}개를 만들었습니다. ` : '이 기간의 시간대는 이미 모두 있습니다. ';
+            result.textContent = created ? `시간대 ${created}개를 만들었습니다. ` : '새로 만들 시간대가 없습니다. 이미 있거나 쉬는 날입니다. ';
             const link = document.createElement('a');
             link.href = `/owner/stores/${storeId}?date=${from}`;
             link.textContent = '만든 날짜 보기';

@@ -1,16 +1,23 @@
 package com.reservation.store;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import com.reservation.global.entity.BaseTimeEntity;
 import com.reservation.member.Member;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -22,6 +29,9 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "stores")
@@ -71,6 +81,16 @@ public class Store extends BaseTimeEntity {
     @Column(nullable = false)
     private LocalTime bookingOpenTime;
 
+    // 매주 쉬는 요일. 가게 목록에서 가게마다 조회하지 않고 한 번에 가져온다
+    // (컬렉션을 fetch join하면 페이지 나누기를 DB가 아니라 메모리에서 하게 되어 @BatchSize를 쓴다)
+    @ElementCollection
+    @CollectionTable(name = "store_closed_days", joinColumns = @JoinColumn(name = "store_id"))
+    @Column(name = "day_of_week", nullable = false)
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @BatchSize(size = 50)
+    private Set<DayOfWeek> closedDays = new HashSet<>();
+
     @Builder
     private Store(
             Member owner,
@@ -84,7 +104,8 @@ public class Store extends BaseTimeEntity {
             int maxPartySize,
             int depositPerPerson,
             int bookingOpenDaysBefore,
-            LocalTime bookingOpenTime
+            LocalTime bookingOpenTime,
+            Set<DayOfWeek> closedDays
     ) {
         // 엔티티의 불변식: 어떤 경로로 만들든 깨지면 안 되는 규칙만. 사용자 입력 검증은 요청 DTO에서 따로 한다
         Objects.requireNonNull(owner, "사장님은 필수입니다");
@@ -110,6 +131,18 @@ public class Store extends BaseTimeEntity {
         this.depositPerPerson = depositPerPerson;
         this.bookingOpenDaysBefore = bookingOpenDaysBefore;
         this.bookingOpenTime = bookingOpenTime;
+        if (closedDays != null) changeClosedDays(closedDays);
+    }
+
+    // 이미 받은 예약은 건드리지 않는다. 손님의 돈이 걸려 있어 사장님이 보고 직접 취소한다
+    public void changeClosedDays(Set<DayOfWeek> days) {
+        if (days.size() >= DayOfWeek.values().length) throw new IllegalArgumentException("매일 쉴 수는 없습니다");
+        closedDays.retainAll(days);
+        closedDays.addAll(days);
+    }
+
+    public boolean isClosedOn(LocalDate date) {
+        return closedDays.contains(date.getDayOfWeek());
     }
 
     public void changeInfo(String name, String address, String phone) {

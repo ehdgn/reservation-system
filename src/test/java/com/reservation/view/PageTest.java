@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 
 // 화면이 열리는지, 누가 볼 수 있는지, 서버가 그리는 값이 맞는지. 버튼을 눌렀을 때의 동작은 REST API 테스트가 맡는다
@@ -82,6 +83,36 @@ class PageTest extends ApiTestSupport {
         for (String path : new String[]{"/", "/stores"}) {
             mockMvc.perform(get(path)).andExpect(content().string(containsString(">" + text + "<")));
         }
+    }
+
+    // 가게마다 휴무일을 따로 조회하면(N+1) 가게 수만큼 쿼리가 늘어난다
+    @Test
+    void store_list_reads_closed_days_in_one_query(@Autowired jakarta.persistence.EntityManagerFactory factory) throws Exception {
+        var stats = factory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        stats.setStatisticsEnabled(true);
+        try {
+            mockMvc.perform(get("/stores"));
+            long one = stats.getPrepareStatementCount();
+            for (int i = 0; i < 4; i++) createStore(owner);
+            stats.clear();
+            mockMvc.perform(get("/stores"));
+            org.assertj.core.api.Assertions.assertThat(stats.getPrepareStatementCount()).isEqualTo(one);
+        } finally {
+            stats.setStatisticsEnabled(false);
+        }
+    }
+
+    // NOW는 월요일. 월·화를 쉬면 수요일에 연다
+    @Test
+    void closed_days_are_shown_and_hide_the_times() throws Exception {
+        jdbcTemplate.update("INSERT INTO store_closed_days VALUES (?, 'MONDAY'), (?, 'TUESDAY')", storeId, storeId);
+        mockMvc.perform(get("/stores")).andExpect(content().string(containsString("오늘 휴무, 수요일 11:00 오픈")));
+        mockMvc.perform(get("/stores/" + storeId).param("date", DAY.toString())).andExpect(status().isOk())
+                .andExpect(content().string(allOf(containsString("매주 월, 화 휴무"), containsString("가게가 쉬는 날입니다"), not(containsString("자리</span>")))));
+        mockMvc.perform(get("/owner").cookie(owner)).andExpect(content().string(containsString("오늘 휴무")));
+        // 이미 받은 예약은 사장님에게 그대로 보인다
+        mockMvc.perform(get("/owner/stores/" + storeId).param("date", DAY.toString()).cookie(owner))
+                .andExpect(content().string(allOf(containsString("매주 쉬는 요일입니다"), containsString("data-reservation-id=\"" + reservationId + "\""))));
     }
 
     @Test

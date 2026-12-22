@@ -82,6 +82,18 @@ class ReservationApiTest extends ApiTestSupport {
         reserve(customer, slotId, 2).andExpect(status().isCreated());
     }
 
+    // 시간대를 이미 만든 뒤에 휴무일을 정해도 새 예약은 막힌다
+    @Test
+    void closed_day_cannot_be_reserved_even_if_slots_exist() throws Exception {
+        jdbcTemplate.update("INSERT INTO store_closed_days VALUES (?, 'MONDAY')", storeId); // DAY는 월요일
+        reserve(customer, slotId, 2)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("STORE_CLOSED"));
+
+        jdbcTemplate.update("UPDATE store_closed_days SET day_of_week = 'TUESDAY' WHERE store_id = ?", storeId);
+        reserve(customer, slotId, 2).andExpect(status().isCreated());
+    }
+
     // 경계값: 시작 1초 전은 성공, 시작 정각부터는 거절
     @Test
     void slot_cannot_be_reserved_once_it_has_started() throws Exception {

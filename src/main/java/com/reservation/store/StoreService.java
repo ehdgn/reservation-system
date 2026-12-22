@@ -44,6 +44,7 @@ public class StoreService {
                 .depositPerPerson(request.depositPerPerson())
                 .bookingOpenDaysBefore(request.bookingOpenDaysBefore())
                 .bookingOpenTime(request.bookingOpenTime())
+                .closedDays(request.closedDays())
                 .build();
         // 영업 시간은 나중에 바꿀 수 없으므로, 예약을 한 건도 받을 수 없는 설정은 등록할 때 막는다
         List<LocalTime> starts = store.slotStartTimes();
@@ -65,6 +66,7 @@ public class StoreService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "가게 " + storeId + "의 사장님이 아닙니다");
         }
         store.changeInfo(request.name(), request.address(), request.phone());
+        if (request.closedDays() != null) store.changeClosedDays(request.closedDays());
         return StoreResponse.from(store);
     }
 

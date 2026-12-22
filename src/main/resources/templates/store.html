@@ -8,6 +8,7 @@
     <p class="store-facts">
         <span th:text="${store.address}">주소</span>
         <span th:text="|영업 ${store.openTime}~${store.closeTime}|">영업 11:00~22:00</span>
+        <span th:unless="${store.closedDays.empty}" th:text="|매주 ${store.closedDayNames()} 휴무|">매주 월 휴무</span>
         <a th:href="|tel:${store.phone}|" th:text="${store.phone}">02-000-0000</a>
     </p>
 
@@ -16,15 +17,15 @@
 
     <h2 id="days-title">날짜</h2>
     <nav class="days" aria-labelledby="days-title">
-        <a th:each="day, each : ${days}" th:href="@{/stores/{id}(id=${store.id},date=${day})}"
+        <a th:each="day, each : ${days}" th:with="closed=${store.isClosedOn(day)}" th:href="@{/stores/{id}(id=${store.id},date=${day})}"
            th:aria-current="${day == date} ? 'date' : null"
-           th:classappend="${day.dayOfWeek.value == 7} ? 'sunday' : (${day.dayOfWeek.value == 6} ? 'saturday' : '')">
-            <span th:text="${each.first} ? '오늘' : ${#temporals.format(day, 'E')}">월</span>
+           th:classappend="${closed} ? 'closed-day' : (${day.dayOfWeek.value == 7} ? 'sunday' : (${day.dayOfWeek.value == 6} ? 'saturday' : ''))">
+            <span th:text="${closed} ? '휴무' : (${each.first} ? '오늘' : ${#temporals.format(day, 'E')})">월</span>
             <strong th:text="${#temporals.format(day, 'M/d')}">3/8</strong>
         </a>
     </nav>
 
-    <p th:if="${slots.empty}" class="empty">이 날짜에는 예약할 수 있는 시간이 없습니다. 다른 날짜를 골라 주세요.</p>
+    <p th:if="${slots.empty}" class="empty" th:text="${store.isClosedOn(date)} ? '가게가 쉬는 날입니다. 다른 날짜를 골라 주세요.' : '이 날짜에는 예약할 수 있는 시간이 없습니다. 다른 날짜를 골라 주세요.'">예약할 수 있는 시간이 없습니다.</p>
 
     <form th:unless="${slots.empty}" id="booking" class="booking"
           th:data-store-id="${store.id}" th:data-date="${date}" th:data-deposit="${store.depositPerPerson}"
