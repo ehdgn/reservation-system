@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
+import com.reservation.member.Role;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -68,12 +69,12 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update Reservation r
-            set r.status = :to, r.updatedAt = :now
+            set r.status = :to, r.canceledBy = :canceledBy, r.updatedAt = :now
             where r.id = :id and r.status = :from
               and (r.status <> com.reservation.reservation.ReservationStatus.HOLD or r.holdExpiresAt > :now)
             """)
     int changeStatus(@Param("id") Long id, @Param("from") ReservationStatus from, @Param("to") ReservationStatus to,
-                     @Param("now") LocalDateTime now);
+                     @Param("canceledBy") Role canceledBy, @Param("now") LocalDateTime now);
 
     // 만료 대상 찾기와 바꾸기를 나눈 이유: 한 번에 "만료된 HOLD 전부 UPDATE"를 하면 인덱스 범위를 잠가,
     // 같은 행을 PK로 잠그는 결제 승인과 락 순서가 엇갈려 데드락이 날 수 있다. idx_reservations_status_expires를 탄다

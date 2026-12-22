@@ -5,6 +5,7 @@ import java.util.Objects;
 
 import com.reservation.global.entity.BaseTimeEntity;
 import com.reservation.member.Member;
+import com.reservation.member.Role;
 import com.reservation.slot.TimeSlot;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -49,6 +50,11 @@ public class Reservation extends BaseTimeEntity {
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false)
     private ReservationStatus status;
+
+    // 취소한 쪽. 취소되지 않았거나 이 칸이 생기기 전에 취소됐으면 null
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    private Role canceledBy;
 
     // 예약 시점의 예약금. 가게가 나중에 1인당 예약금을 바꿔도 이 값은 유지
     @Column(nullable = false)

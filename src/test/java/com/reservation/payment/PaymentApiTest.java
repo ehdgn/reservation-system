@@ -282,6 +282,7 @@ class PaymentApiTest extends ApiTestSupport {
         paymentService.finishPending();
 
         assertState("CANCELED", "PARTIAL_CANCELED", DEPOSIT / 2);
+        assertMyReservationsShow("직접 취소함", "5,000원 환불 완료");
     }
 
     // 가게 사정이면 당일이라도 손님이 손해 보지 않는다
@@ -291,9 +292,12 @@ class PaymentApiTest extends ApiTestSupport {
         clock.setNow(DAY.atTime(17, 0));
 
         changeStatus(owner, "CANCELED");
+        // 알림이 가지 않으므로 손님이 이 화면에서 누가 취소했고 얼마를 돌려받는지 알 수 있어야 한다
+        assertMyReservationsShow("가게가 취소함", "10,000원 환불 중");
         paymentService.finishPending();
 
         assertState("CANCELED", "CANCELED", 0);
+        assertMyReservationsShow("가게가 취소함", "10,000원 환불 완료");
     }
 
     @Test
@@ -392,6 +396,13 @@ class PaymentApiTest extends ApiTestSupport {
 
     private void cancelReservation() {
         changeStatus(customer, "CANCELED");
+    }
+
+    private void assertMyReservationsShow(String... texts) throws Exception {
+        for (String text : texts) {
+            mockMvc.perform(get("/reservations").cookie(customer)).andExpect(status().isOk())
+                    .andExpect(content().string(containsString(text)));
+        }
     }
 
     private void changeStatus(Cookie who, String target) {

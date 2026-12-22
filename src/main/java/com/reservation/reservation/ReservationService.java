@@ -9,6 +9,7 @@ import com.reservation.global.error.BusinessException;
 import com.reservation.global.error.ErrorCode;
 import com.reservation.member.Member;
 import com.reservation.member.MemberRepository;
+import com.reservation.member.Role;
 import com.reservation.payment.Payment;
 import com.reservation.payment.PaymentRepository;
 import com.reservation.payment.PaymentStatus;
@@ -130,7 +131,9 @@ public class ReservationService {
                 isCustomer(reservation, loginMemberId), isStoreOwner(reservation, loginMemberId),
                 now, reservation.getTimeSlot().startsAt());
 
-        int updated = reservationRepository.changeStatus(reservationId, reservation.getStatus(), target, now);
+        boolean byStore = isStoreOwner(reservation, loginMemberId);
+        Role canceledBy = target != ReservationStatus.CANCELED ? null : byStore ? Role.OWNER : Role.CUSTOMER;
+        int updated = reservationRepository.changeStatus(reservationId, reservation.getStatus(), target, canceledBy, now);
         if (updated == 0) {
             throw new BusinessException(ErrorCode.INVALID_STATUS_TRANSITION, "다른 요청이 먼저 상태를 바꿨습니다");
         }
@@ -138,7 +141,6 @@ public class ReservationService {
         // 여기서 바로 환불을 부르면, 환불은 됐는데 취소가 롤백되거나 취소만 되고 환불을 잊는 일이 생긴다
         if (target == ReservationStatus.CANCELED) {
             // 가게 사정으로 취소하면 언제든 전액. 손님 잘못이 아닌데 절반을 잃으면 안 된다
-            boolean byStore = isStoreOwner(reservation, loginMemberId);
             paymentRepository.findByReservationIdAndStatus(reservationId, PaymentStatus.APPROVED).ifPresent(payment ->
                     paymentRepository.requestRefund(payment.getId(), byStore ? payment.getAmount()
                             : RefundPolicy.refundAmount(payment.getAmount(), now, reservation.getTimeSlot().startsAt()), now));
@@ -192,7 +194,7 @@ public class ReservationService {
         timeSlotRepository.findByIdForUpdate(reservation.getTimeSlot().getId());
         LocalDateTime now = LocalDateTime.now(clock);
         boolean confirmed = reservationRepository.changeStatus(
-                reservationId, ReservationStatus.HOLD, ReservationStatus.CONFIRMED, now) == 1;
+                reservationId, ReservationStatus.HOLD, ReservationStatus.CONFIRMED, null, now) == 1;
         if (paymentRepository.markApproved(payment.getId(), approvedAt, now) == 0) {
             throw new IllegalStateException("이미 다른 쪽이 처리한 결제입니다: " + payment.getId()); // 예약 확정도 함께 되돌린다
         }

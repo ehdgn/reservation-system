@@ -6,11 +6,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import com.reservation.global.security.LoginMember;
 import com.reservation.global.web.PageResponse;
 import com.reservation.member.MemberService;
+import com.reservation.payment.PaymentRepository.Refund;
+import com.reservation.payment.PaymentService;
 import com.reservation.payment.RefundPolicy;
 import com.reservation.reservation.ReservationResponse;
 import com.reservation.reservation.ReservationService;
@@ -20,6 +23,7 @@ import com.reservation.slot.SlotService;
 import com.reservation.store.StoreResponse;
 import com.reservation.store.StoreService;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -39,15 +43,17 @@ public class PageController {
     private final StoreService storeService;
     private final SlotService slotService;
     private final ReservationService reservationService;
+    private final PaymentService paymentService;
     private final MemberService memberService;
     private final Clock clock;
     private final Duration passTtl;
 
     public PageController(StoreService storeService, SlotService slotService, ReservationService reservationService,
-                          MemberService memberService, Clock clock, @Value("${queue.pass-ttl}") Duration passTtl) {
+                          PaymentService paymentService, MemberService memberService, Clock clock, @Value("${queue.pass-ttl}") Duration passTtl) {
         this.storeService = storeService;
         this.slotService = slotService;
         this.reservationService = reservationService;
+        this.paymentService = paymentService;
         this.memberService = memberService;
         this.clock = clock;
         this.passTtl = passTtl;
@@ -103,8 +109,9 @@ public class PageController {
     public String myReservations(@AuthenticationPrincipal LoginMember loginMember,
                                  @RequestParam(defaultValue = "0") int page, Model model) {
         LocalDateTime now = LocalDateTime.now(clock);
-        model.addAttribute("reservations", reservationService.myReservations(loginMember.getId(), latest(page))
-                .map(r -> ReservationTicket.of(r, now)));
+        Page<ReservationResponse> reservations = reservationService.myReservations(loginMember.getId(), latest(page));
+        Map<Long, Refund> refunds = paymentService.refunds(reservations.map(ReservationResponse::id).toList());
+        model.addAttribute("reservations", reservations.map(r -> ReservationTicket.of(r, refunds.get(r.id()), now)));
         model.addAttribute("serverNow", clock.millis());
         addRestriction(loginMember, model);
         return "reservations";
@@ -164,15 +171,17 @@ public class PageController {
 
     // refund: 지금 취소하면 돌려받는 금액. 취소 버튼을 누르기 전에 알려준다.
     // fullRefundUntil: 화면을 열어 둔 사이 이 시각이 지나면 refund가 틀린 값이 된다
-    record ReservationTicket(ReservationResponse reservation, boolean cancellable, int refund, LocalDateTime fullRefundUntil) {
+    // returned: 이미 끝난 예약에서 돌려주는 돈 (없으면 null)
+    record ReservationTicket(ReservationResponse reservation, boolean cancellable, int refund, LocalDateTime fullRefundUntil,
+                             Refund returned) {
 
-        static ReservationTicket of(ReservationResponse r, LocalDateTime now) {
+        static ReservationTicket of(ReservationResponse r, Refund returned, LocalDateTime now) {
             LocalDateTime startsAt = r.slotDate().atTime(r.startTime());
             boolean cancellable = now.isBefore(startsAt)
                     && (r.status() == ReservationStatus.HOLD || r.status() == ReservationStatus.CONFIRMED);
             int refund = r.status() == ReservationStatus.CONFIRMED
                     ? RefundPolicy.refundAmount(r.depositAmount(), now, startsAt) : 0;
-            return new ReservationTicket(r, cancellable, refund, RefundPolicy.fullRefundUntil(startsAt));
+            return new ReservationTicket(r, cancellable, refund, RefundPolicy.fullRefundUntil(startsAt), returned);
         }
     }
 }

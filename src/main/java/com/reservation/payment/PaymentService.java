@@ -3,7 +3,10 @@ package com.reservation.payment;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.reservation.global.error.BusinessException;
 import com.reservation.global.error.ErrorCode;
@@ -82,6 +85,11 @@ public class PaymentService {
     // 손님이 결제 창을 닫았거나 결제에 실패했다. 예약은 HOLD로 남아 있어 만료 전이면 다시 결제할 수 있다
     public void abandon(String orderId) {
         paymentRepository.changeStatus(get(orderId).getId(), PaymentStatus.READY, PaymentStatus.FAILED, now());
+    }
+
+    public Map<Long, PaymentRepository.Refund> refunds(List<Long> reservationIds) {
+        return paymentRepository.findRefunds(reservationIds).stream()
+                .collect(Collectors.toMap(PaymentRepository.Refund::getReservationId, refund -> refund));
     }
 
     public Payment get(String orderId) {

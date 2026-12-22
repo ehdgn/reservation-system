@@ -57,6 +57,7 @@ erDiagram
         bigint time_slot_id FK
         int party_size
         varchar status
+        varchar canceled_by
         int deposit_amount
         datetime hold_expires_at
         datetime created_at
@@ -143,6 +144,7 @@ erDiagram
 | time_slot_id | BIGINT | NOT NULL, FK → time_slot | |
 | party_size | INT | NOT NULL | 인원 (1 ~ 가게 `max_party_size`) |
 | status | VARCHAR(20) | NOT NULL | `HOLD`, `CONFIRMED`, `EXPIRED`, `CANCELED`, `VISITED`, `NO_SHOW` |
+| canceled_by | VARCHAR(20) | NULL | 취소한 쪽 `CUSTOMER`, `OWNER`. 취소되지 않았거나 이 칸(V3)이 생기기 전에 취소됐으면 NULL |
 | deposit_amount | INT | NOT NULL | 예약 시점의 예약금 (= 1인당 예약금 × 인원) |
 | hold_expires_at | DATETIME(6) | NOT NULL | 결제 대기 만료 시각 (생성 + 10분) |
 

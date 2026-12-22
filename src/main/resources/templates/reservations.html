@@ -25,8 +25,10 @@
             <p th:case="'CONFIRMED'"><strong>예약 확정</strong></p>
             <p th:case="'VISITED'"><strong>방문 완료</strong></p>
             <p th:case="'NO_SHOW'"><strong>방문하지 않음</strong></p>
-            <p th:case="'CANCELED'"><strong>취소됨</strong></p>
+            <p th:case="'CANCELED'"><strong th:text="${r.canceledBy == null} ? '취소됨' : (${r.canceledBy.name() == 'OWNER'} ? '가게가 취소함' : '직접 취소함')">취소됨</strong></p>
             <p th:case="'EXPIRED'"><strong>시간 초과</strong></p>
+            <p th:if="${t.returned != null and (s == 'CANCELED' or s == 'EXPIRED')}"
+               th:text="|${#numbers.formatInteger(t.returned.amount, 1, 'COMMA')}원 ${t.returned.refunded == t.returned.amount ? '환불 완료' : '환불 중'}|">10,000원 환불 완료</p>
             <button th:if="${s == 'HOLD'}" type="button" class="btn btn-primary btn-sm" data-action="pay">결제하기</button>
             <button th:if="${t.cancellable}" type="button" class="btn btn-outline-primary btn-sm" data-action="cancel">예약 취소</button>
         </div>

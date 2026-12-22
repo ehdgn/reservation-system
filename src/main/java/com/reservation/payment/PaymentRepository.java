@@ -20,6 +20,24 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     Optional<Payment> findByReservationIdAndStatus(Long reservationId, PaymentStatus status);
 
+    // 여러 예약의 환불 금액을 한 번에 (예약마다 조회하는 N+1 방지). 환불이 없는 예약은 결과에 나오지 않는다
+    @Query("""
+            select p.reservation.id as reservationId, sum(p.refundAmount) as amount, sum(p.canceledAmount) as refunded
+            from Payment p
+            where p.reservation.id in :reservationIds and p.refundAmount > 0
+            group by p.reservation.id
+            """)
+    List<Refund> findRefunds(@Param("reservationIds") List<Long> reservationIds);
+
+    // amount: 돌려주기로 한 금액, refunded: 실제로 돌려준 금액
+    interface Refund {
+        Long getReservationId();
+
+        long getAmount();
+
+        long getRefunded();
+    }
+
     @Transactional
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update Payment p set p.status = :to, p.updatedAt = :now where p.id = :id and p.status = :from")
