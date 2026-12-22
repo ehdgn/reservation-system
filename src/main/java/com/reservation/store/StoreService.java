@@ -1,9 +1,13 @@
 package com.reservation.store;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import com.reservation.global.error.BusinessException;
 import com.reservation.global.error.ErrorCode;
@@ -12,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,8 +27,11 @@ public class StoreService {
     private final StoreRepository storeRepository;
     private final MemberRepository memberRepository;
     private final Clock clock;
+    private final StringRedisTemplate redis;
 
     private static final int POPULAR_DAYS = 30;
+    private static final String POPULAR_KEY = "store:popular";
+    private static final Duration POPULAR_TTL = Duration.ofMinutes(5);
 
     @Transactional
     public StoreResponse create(Long ownerId, CreateStoreRequest request) {
@@ -83,9 +91,22 @@ public class StoreService {
         return storeRepository.findAll(pageable).map(StoreResponse::from);
     }
 
+    // 순위(가게 번호)만 5분 캐시한다. 예약마다 지우면 몰릴 때 캐시가 소용없어서, 시간이 지나면 저절로 지워지게 한다.
+    // 이름·휴무일은 매번 DB에서 읽으므로 사장님이 고치면 바로 보인다
+    // shortcut: 캐시가 막 지워진 순간의 요청들은 각자 다시 센다. 홈 방문이 아주 많아지면 스케줄러가 미리 채우게 바꾼다
     @Transactional(readOnly = true)
     public List<StoreResponse> popular(int count) {
-        return storeRepository.findPopular(LocalDateTime.now(clock).minusDays(POPULAR_DAYS), Limit.of(count)).stream()
+        String cached = redis.opsForValue().get(POPULAR_KEY);
+        List<Long> ids;
+        if (cached == null) {
+            ids = storeRepository.findPopularIds(LocalDateTime.now(clock).minusDays(POPULAR_DAYS), Limit.of(count));
+            if (ids.isEmpty()) return List.of();
+            redis.opsForValue().set(POPULAR_KEY, ids.stream().map(String::valueOf).collect(Collectors.joining(",")), POPULAR_TTL);
+        } else {
+            ids = Arrays.stream(cached.split(",")).map(Long::valueOf).toList();
+        }
+        return storeRepository.findAllById(ids).stream()
+                .sorted(Comparator.comparingInt(store -> ids.indexOf(store.getId())))
                 .map(StoreResponse::from).toList();
     }
 

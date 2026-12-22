@@ -44,11 +44,13 @@ public abstract class ApiTestSupport {
     @Autowired protected JdbcTemplate jdbcTemplate;
     @Autowired protected MutableClock clock;
     @Autowired protected JsonMapper jsonMapper;
+    @Autowired protected org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
 
     // 테스트끼리 데이터·시각이 섞이지 않도록 정리한다. 데이터는 외래키 순서(자식 → 부모)대로 비운다
     @AfterEach
     void cleanUpData() {
         clock.reset();
+        redisTemplate.delete("store:popular");
         jdbcTemplate.execute("DELETE FROM payments");
         jdbcTemplate.execute("DELETE FROM reservations");
         jdbcTemplate.execute("DELETE FROM time_slots");

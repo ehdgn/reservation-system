@@ -70,7 +70,12 @@ class PageTest extends ApiTestSupport {
         mockMvc.perform(get("/")).andExpect(content().string(not(containsString(link)))); // 아직 결제하지 않은 예약은 세지 않는다
 
         jdbcTemplate.update("UPDATE reservations SET status = 'CONFIRMED', created_at = ? WHERE id = ?", NOW, reservationId);
+        mockMvc.perform(get("/")).andExpect(content().string(not(containsString(link)))); // 순위는 5분 동안 그대로
+        redisTemplate.delete("store:popular"); // 5분이 지난 상황
         mockMvc.perform(get("/")).andExpect(content().string(containsString(link)));
+        jdbcTemplate.update("UPDATE stores SET name = '이름 바꾼 식당' WHERE id = ?", storeId);
+        mockMvc.perform(get("/")).andExpect(content().string(containsString("이름 바꾼 식당"))); // 가게 정보는 바로 바뀐다
+        redisTemplate.delete("store:popular");
 
         clock.setNow(NOW.plusDays(31)); // 30일이 지나면 세지 않는다
         mockMvc.perform(get("/")).andExpect(content().string(not(containsString(link))));

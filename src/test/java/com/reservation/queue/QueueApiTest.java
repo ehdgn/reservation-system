@@ -65,9 +65,34 @@ class QueueApiTest extends ApiTestSupport {
         redis.delete(redis.keys("queue:*"));
     }
 
-    // 운영 설정(초당 50명) 대신 초당 3명으로 줄여 순서를 확인한다
+    // 운영 설정 대신 초당 3명으로 줄여 순서를 확인한다
     private QueueService server() {
-        return new QueueService(redis, storeRepository, timeSlotRepository, clock, 3, PASS_TTL);
+        return new QueueService(redis, storeRepository, timeSlotRepository, clock, 3, 1000, PASS_TTL);
+    }
+
+    // 인기 가게 여러 곳이 같은 시각에 열려도 모두 합쳐 정한 수만큼만 들어간다. 단, 어느 가게의 줄도 완전히 멈추지는 않는다
+    @Test
+    void all_stores_share_one_limit_but_no_store_is_starved() throws Exception {
+        QueueService queue = new QueueService(redis, storeRepository, timeSlotRepository, clock, 20, 30, PASS_TTL);
+        long second = createStore(owner);
+        long third = createStore(owner);
+        // 1초 전에 자리를 다 써서, 세 가게 모두 줄이 길게 서 있는 상태로 시작한다
+        for (long m = 0; m < 60; m++) for (long store : List.of(storeId, second, third)) queue.join(FIRST + m, store);
+
+        clock.setNow(NOON.plusSeconds(1));
+        assertThat(admittedBy(queue, storeId)).as("가게 하나의 최대").isEqualTo(20);
+        assertThat(admittedBy(queue, second)).as("전체에서 남은 몫").isEqualTo(10);
+        assertThat(admittedBy(queue, third)).as("몫이 없어도 최소 5명").isEqualTo(5);
+
+        clock.setNow(NOON.plusSeconds(2));
+        assertThat(admittedBy(queue, third)).as("다음 초에는 다시 최대까지").isEqualTo(20);
+    }
+
+    // 맨 뒷사람이 조회하면 줄이 한 번 움직인다. 앞에 있는 사람이 줄어든 만큼이 이번에 입장한 수다
+    private long admittedBy(QueueService queue, long store) {
+        long before = redis.opsForZSet().zCard("queue:store:" + store + ":waiting");
+        queue.get(FIRST + 59, store);
+        return before - redis.opsForZSet().zCard("queue:store:" + store + ":waiting");
     }
 
     @Test

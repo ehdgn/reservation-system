@@ -26,7 +26,9 @@ spring:
 
 # 대기열 (PLAN.md 5장 ②)
 queue:
-  admit-per-second: 50 # 인기 슬롯 하나의 측정 처리량이 115 TPS(5주차)라 절반 이하로 잡았다. 9주차 부하 테스트로 조정
+  # 9주차 부하 테스트로 정한 값 (docs/load-test.md)
+  admit-per-second: 100       # 가게 하나. 인기 시간대 하나의 측정 처리량 115 TPS(5주차)보다 낮게
+  total-admit-per-second: 200 # 모든 가게 합계. 앱 CPU 2개 기준이라 서버를 키우면 다시 잰다
   pass-ttl: 5m         # 입장 후 예약을 마칠 시간. 오픈 직전 입장을 멈추는 시간이기도 하다 (queue.lua)
 
 # 카카오페이 단건결제. TC0ONETIME은 카카오페이가 공개한 테스트용 가맹점 코드 (실제 돈이 움직이지 않음)

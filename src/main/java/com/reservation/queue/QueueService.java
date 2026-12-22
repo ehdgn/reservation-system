@@ -22,7 +22,8 @@ import org.springframework.stereotype.Service;
 // 가게별 대기열 (PLAN.md 5장 ② 가용성). 한꺼번에 몰린 손님을 초당 정한 수만큼만 예약으로 들여보낸다.
 // 초과 예약을 막는 건 대기열이 아니라 DB 슬롯 락이다. 대기열 데이터가 사라져도 다시 줄을 서면 될 뿐 정원은 지켜진다
 //
-// shortcut: 입장 속도 제한은 가게별이다. 인기 가게 여러 곳이 같은 시각에 열리면 DB 부하는 합쳐진다. 그때는 전체 제한을 추가
+// 제한은 두 겹이다. 가게별 제한은 한 시간대의 DB 락에 몰리는 것을, 전체 제한은 인기 가게 여러 곳이 같은 시각에 열려
+// 앱 서버가 지치는 것을 막는다 (docs/load-test.md)
 @Service
 public class QueueService {
 
@@ -34,17 +35,20 @@ public class QueueService {
     private final TimeSlotRepository timeSlotRepository;
     private final Clock clock;
     private final int admitPerSecond;
+    private final int totalAdmitPerSecond;
     private final Duration passTtl;
 
     public QueueService(StringRedisTemplate redis, StoreRepository storeRepository, TimeSlotRepository timeSlotRepository,
                         Clock clock,
                         @Value("${queue.admit-per-second}") int admitPerSecond,
+                        @Value("${queue.total-admit-per-second}") int totalAdmitPerSecond,
                         @Value("${queue.pass-ttl}") Duration passTtl) {
         this.redis = redis;
         this.storeRepository = storeRepository;
         this.timeSlotRepository = timeSlotRepository;
         this.clock = clock;
         this.admitPerSecond = admitPerSecond;
+        this.totalAdmitPerSecond = totalAdmitPerSecond;
         this.passTtl = passTtl;
     }
 
@@ -80,10 +84,11 @@ public class QueueService {
     private QueueTicketResponse run(Long memberId, Long storeId, String openTime) {
         String prefix = "queue:store:" + storeId;
         List<?> result = redis.execute(SCRIPT,
-                List.of(prefix + ":waiting", prefix + ":seq", prefix + ":window", prefix + ":open-time"),
+                List.of(prefix + ":waiting", prefix + ":seq", prefix + ":window", prefix + ":open-time", "queue:total"),
                 memberId.toString(), storeId.toString(),
                 String.valueOf(clock.millis()), String.valueOf(millisOfDay(LocalTime.now(clock))),
-                String.valueOf(admitPerSecond), String.valueOf(passTtl.toMillis()), openTime);
+                String.valueOf(admitPerSecond), String.valueOf(passTtl.toMillis()), openTime,
+                String.valueOf(totalAdmitPerSecond));
         long expiresAt = (Long) result.get(0);
         long ahead = (Long) result.get(1);
 

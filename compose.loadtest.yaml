@@ -1,0 +1,20 @@
+# 부하 테스트 전용 설정. k6/run.sh가 개발용과 다른 프로젝트 이름(loadtest)으로 띄워 DB를 섞지 않는다.
+# 24코어 PC에서 그대로 재면 실제 배포 서버와 너무 달라서 CPU와 메모리를 작은 서버 크기로 묶는다
+services:
+  mysql:
+    ports: !reset []
+    cpus: 2
+    mem_limit: 2g
+  redis:
+    ports: !reset []
+    cpus: 1
+  app:
+    ports: !reset []
+    cpus: 2
+    mem_limit: 2g
+    environment:
+      KAKAOPAY_SECRET_KEY: "" # 부하 테스트가 실제 카카오페이를 부르지 않게 한다
+      KAKAOPAY_BASE_URL: http://127.0.0.1:9
+      QUEUE_ADMIT_PER_SECOND: ${ADMIT:-100}
+      QUEUE_TOTAL_ADMIT_PER_SECOND: ${TOTAL:-200}
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${POOL:-10}

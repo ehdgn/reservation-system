@@ -14,13 +14,15 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
 
     // 최근 확정·방문한 예약이 많은 순. 같으면 새로 등록한 가게부터 (예약이 없는 가게도 빈자리를 채운다).
     // 결제하지 않았거나 취소한 예약은 세지 않는다: 돈을 내지 않고도 순위를 올릴 수 있기 때문
-    // shortcut: 가게마다 예약을 세므로 가게가 많아지면 느려진다. 9주차 부하 테스트에서 느리면 캐시한다
+    // 가게마다 따로 세지 않고 한 번에 묶어 센다. 그래도 예약 20만 건에서 약 250ms라 StoreService가 결과를 캐시한다 (docs/load-test.md)
     @Query("""
-            select s from Store s
-            order by (select count(r) from Reservation r
-                      where r.timeSlot.store = s and r.createdAt >= :from
-                        and r.status in (com.reservation.reservation.ReservationStatus.CONFIRMED,
-                                         com.reservation.reservation.ReservationStatus.VISITED)) desc, s.id desc
+            select s.id from Store s
+            left join (select r.timeSlot.store.id as storeId, count(r) as teams from Reservation r
+                       where r.createdAt >= :from
+                         and r.status in (com.reservation.reservation.ReservationStatus.CONFIRMED,
+                                          com.reservation.reservation.ReservationStatus.VISITED)
+                       group by r.timeSlot.store.id) p on p.storeId = s.id
+            order by coalesce(p.teams, 0) desc, s.id desc
             """)
-    List<Store> findPopular(@Param("from") LocalDateTime from, Limit limit);
+    List<Long> findPopularIds(@Param("from") LocalDateTime from, Limit limit);
 }
