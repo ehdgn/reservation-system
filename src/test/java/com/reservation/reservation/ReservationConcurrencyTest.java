@@ -1,6 +1,7 @@
 package com.reservation.reservation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -13,6 +14,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -28,6 +30,7 @@ import com.reservation.slot.TimeSlotRepository;
 import com.reservation.store.Store;
 import com.reservation.store.StoreRepository;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -145,6 +148,54 @@ class ReservationConcurrencyTest {
         assertThat(success.get()).as("한 건만 성공").isEqualTo(1);
         assertThat(duplicate.get()).isEqualTo(threads - 1);
         ReservationInvariants.assertHold(jdbcTemplate, LocalDateTime.now());
+    }
+
+    // 결제 전 예약은 1개만. 시간대가 다르면 슬롯 락이 서로 달라서 회원 락이 없으면 둘 다 통과한다
+    @RepeatedTest(5)
+    void same_member_holds_only_one_unpaid_seat_across_slots() throws Exception {
+        TimeSlot first = createSlot(CAPACITY);
+        List<Long> slotIds = new ArrayList<>(List.of(first.getId()));
+        for (int hour = 12; hour < 17; hour++) {
+            slotIds.add(timeSlotRepository.save(new TimeSlot(first.getStore(), first.getSlotDate(), LocalTime.of(hour, 0), CAPACITY)).getId());
+        }
+        Long memberId = createCustomers(1).get(0);
+
+        int success = 0;
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newFixedThreadPool(slotIds.size())) {
+            List<Future<Long>> results = new ArrayList<>();
+            for (Long slotId : slotIds) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return reservationService.hold(memberId, slotId, 1);
+                }));
+            }
+            start.countDown();
+            for (Future<Long> result : results) {
+                try {
+                    result.get(30, TimeUnit.SECONDS);
+                    success++;
+                } catch (java.util.concurrent.ExecutionException e) {
+                    assertThat(e).hasRootCauseInstanceOf(BusinessException.class).hasMessageContaining("UNPAID_RESERVATION_EXISTS");
+                }
+            }
+        }
+        assertThat(success).as("맡은 자리는 하나").isEqualTo(1);
+    }
+
+    @Test
+    void next_seat_can_be_held_after_paying_or_canceling_the_first() {
+        TimeSlot first = createSlot(CAPACITY);
+        Long second = timeSlotRepository.save(new TimeSlot(first.getStore(), first.getSlotDate(), LocalTime.of(12, 0), CAPACITY)).getId();
+        Long memberId = createCustomers(1).get(0);
+        Long held = reservationService.hold(memberId, first.getId(), 1);
+        assertThatThrownBy(() -> reservationService.hold(memberId, second, 1)).hasMessageContaining("UNPAID_RESERVATION_EXISTS");
+
+        jdbcTemplate.update("UPDATE reservations SET status = 'CONFIRMED' WHERE id = ?", held);
+        Long next = reservationService.hold(memberId, second, 1);
+
+        reservationService.changeStatus(memberId, next, ReservationStatus.CANCELED);
+        assertThat(reservationService.hold(memberId, second, 1)).isNotNull();
     }
 
     private TimeSlot createSlot(int capacity) {

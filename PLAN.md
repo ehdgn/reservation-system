@@ -80,6 +80,7 @@ HOLD(결제 대기, 10분) ──결제──▶ CONFIRMED ──방문──▶
 - \* 처음에는 "이미 차지한 자리라 불필요"로 정했으나 틀렸음. 시각을 읽은 뒤 만료 시각에 온 새 예약이 먼저 자리를 가져가면 초과 예약이 됨(테스트로 재현). 슬롯을 잠근 **뒤에** 시각을 읽고, 만료됐으면 0건 → 자동 환불.
 - `HOLD` 만료 시각은 10분 뒤와 슬롯 시작 중 빠른 쪽.
 - 만료된 `HOLD`는 스케줄러가 치우기 전에도 **조회 시 `EXPIRED`로 보여줌**(유효 예약 정의와 일치).
+- 결제 전 `HOLD`는 **회원당 1개**. 다른 시간대를 동시에 눌러도 지켜지도록 슬롯 → 회원 순서로 잠그고 `READ_COMMITTED`로 확인.
 
 ### 불변식 (모든 동시성 테스트와 k6 실행 후 자동 검사)
 1. 모든 슬롯: 유효 예약 인원 합계 ≤ 정원 (초과 예약 0건)
@@ -194,7 +195,7 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
 | GET | `/api/v1/stores/{storeId}/reservations?date=` | 가게 예약 현황 | 해당 사장님 |
 | POST | `/api/v1/stores/{storeId}/queue-tickets` | 줄 서기, 순번표 발급. 이미 섰으면 같은 순번표 | 손님 |
 | GET | `/api/v1/queue-tickets/{ticketId}` | 내 앞 사람 수, 입장하면 입장권 만료 시각. 줄에 없으면 `404` | 본인 |
-| POST | `/api/v1/reservations` | 예약 생성(`HOLD`). 본문 `slotId`, `partySize`. 대기열 입장권이 없으면 `429`, 노쇼로 제한 중이면 `403` | 손님 |
+| POST | `/api/v1/reservations` | 예약 생성(`HOLD`). 본문 `slotId`, `partySize`. 대기열 입장권이 없으면 `429`, 결제 전 예약이 이미 있으면 `409`, 노쇼로 제한 중이면 `403` | 손님 |
 | GET | `/api/v1/reservations/{reservationId}` | 예약 상세 | 본인, 해당 사장님 |
 | GET | `/api/v1/members/me/reservations` | 내 예약 목록 | 회원 |
 | PATCH | `/api/v1/reservations/{reservationId}` | 상태 변경. 손님은 `CANCELED`, 사장님은 `VISITED`, `NO_SHOW`, `CANCELED`(전액 환불). 허용되지 않는 변경은 `409` | 본인, 해당 사장님 |
@@ -336,4 +337,5 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
   - 락 순서는 예약 → 슬롯. 슬롯을 먼저 잠그면 취소(예약 → 외래키로 슬롯)와 엇갈려 데드락이 날 수 있음 (추론, 재현하지는 않음)
   - 목록 API의 `sort`는 무시하고 최신순 고정: `?sort=owner.phone`으로 응답에 없는 값의 순서가 새어 나감
   - 의견이 갈린 것: 가게 수정은 PM이 반대했지만 이 문서의 API 목록에 있던 기능이라 안전한 항목만 구현
-  - 미룬 것: 회원당 결제 대기 수 제한(정책 결정 필요), HTTPS 프록시 설정 `server.forward-headers-strategy`(10주차 배포), 서버 여러 대의 시계 차이(지금은 한 대), 결제 콜백의 예상 밖 오류가 손님에게 JSON으로 보일 수 있음(미확인)
+  - 결제 전 예약은 회원당 1개로 제한 (사용자 결정, 테스트 130개). 회원 락과 `READ_COMMITTED` 중 하나만 빼도 동시 요청 테스트가 5번 중 5번 실패. 한계: 만료된 뒤 다시 맡는 것은 막지 않음
+  - 미룬 것: HTTPS 프록시 설정 `server.forward-headers-strategy`(10주차 배포), 서버 여러 대의 시계 차이(지금은 한 대), 결제 콜백의 예상 밖 오류가 손님에게 JSON으로 보일 수 있음(미확인)

@@ -125,7 +125,7 @@ function setUp() {
             if (mine.stopped) return; // 이미 그만둔 줄의 오류
             dialog.close();
             showError(error, e);
-            if (e.code === 'DUPLICATE_RESERVATION') {
+            if (e.code === 'DUPLICATE_RESERVATION' || e.code === 'UNPAID_RESERVATION_EXISTS') {
                 const link = document.createElement('a');
                 link.href = '/reservations';
                 link.textContent = '내 예약에서 확인하거나 결제하기';

@@ -53,6 +53,15 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     boolean existsActiveByMemberAndSlot(@Param("memberId") Long memberId, @Param("slotId") Long slotId,
                                         @Param("now") LocalDateTime now);
 
+    // 결제하지 않고 맡아 둔 예약이 있나 (한 사람이 여러 자리를 막지 못하게 1개로 제한). member_id 외래키 인덱스를 탄다
+    @Query("""
+            select count(r) > 0
+            from Reservation r
+            where r.member.id = :memberId
+              and r.status = com.reservation.reservation.ReservationStatus.HOLD and r.holdExpiresAt > :now
+            """)
+    boolean existsUnpaidByMember(@Param("memberId") Long memberId, @Param("now") LocalDateTime now);
+
     // 조건부 UPDATE: 지금 상태가 :from일 때만 바꾼다. 바뀐 행이 0이면 다른 요청이 먼저 바꾼 것 (PLAN.md 4장 전이표).
     // HOLD는 만료 전일 때만 바꿀 수 있다 → 만료와 동시에 들어온 요청도 안전하다.
     // 벌크 UPDATE는 JPA의 수정 시각 자동 기록(@LastModifiedDate)을 거치지 않으므로 updatedAt을 직접 넣는다

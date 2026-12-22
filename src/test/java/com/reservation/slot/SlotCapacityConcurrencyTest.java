@@ -48,7 +48,7 @@ class SlotCapacityConcurrencyTest extends ApiTestSupport {
 
         // 회원가입 API는 비밀번호 해시 때문에 느려서 회원을 직접 저장한다 (이 테스트는 로그인이 필요 없음)
         List<Long> customerIds = new ArrayList<>();
-        for (int i = 0; i < CUSTOMERS; i++) {
+        for (int i = 0; i < CUSTOMERS * ROUNDS; i++) { // 결제 전 예약은 한 사람당 1개라 회차마다 다른 손님을 쓴다
             customerIds.add(memberRepository.save(new Member("c" + i + "@test.com", "hash", "손님" + i, "010-0000-0000", Role.CUSTOMER)).getId());
         }
         clock.setNow(LocalDateTime.of(2027, 3, 1, 12, 0));
@@ -64,7 +64,7 @@ class SlotCapacityConcurrencyTest extends ApiTestSupport {
             ExecutorService pool = Executors.newFixedThreadPool(CUSTOMERS + 1);
             pool.submit(() -> run(start, done, unexpected, () -> slotService.changeCapacity(ownerId, storeId, slotId, 5),
                     ErrorCode.CAPACITY_BELOW_RESERVED));
-            for (Long customerId : customerIds) {
+            for (Long customerId : customerIds.subList(round * CUSTOMERS, (round + 1) * CUSTOMERS)) {
                 pool.submit(() -> run(start, done, unexpected, () -> reservationService.hold(customerId, slotId, 1),
                         ErrorCode.SLOT_FULL));
             }

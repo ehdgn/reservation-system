@@ -40,7 +40,8 @@ public class ReservationService {
     private final PaymentRepository paymentRepository;
     private final Clock clock;
 
-    @Transactional
+    // READ_COMMITTED: 회원 락을 기다린 뒤, 먼저 끝난 요청이 만든 예약을 볼 수 있어야 한다 (기본값은 옛 데이터를 보여준다. penalizeNoShow 주석 참고)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long hold(Long memberId, Long slotId, int partySize) {
         LocalDateTime now = LocalDateTime.now(clock);
 
@@ -69,16 +70,20 @@ public class ReservationService {
                     "slot=" + slotId + ", 정원=" + slot.getCapacity() + ", 사용=" + used + ", 요청=" + partySize);
         }
 
-        Member member = memberRepository.findById(memberId)
+        // 회원 행을 잠가, 같은 손님이 다른 시간대를 동시에 눌러도 한 줄로 세운다. 슬롯 락은 시간대마다 따로라 이 경우를 막지 못한다
+        Member member = memberRepository.findByIdForUpdate(memberId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "회원 " + memberId));
         // 어차피 읽는 회원 정보로 마지막에 확인한다. 앞에서 확인하면 자리가 없어 거절될 요청도 슬롯 락을 쥔 채 조회가 하나 늘어난다
         if (member.isRestricted(now)) {
             throw new BusinessException(ErrorCode.RESERVATION_RESTRICTED, "제한 해제 " + member.getRestrictedUntil());
         }
+        if (reservationRepository.existsUnpaidByMember(memberId, now)) {
+            throw new BusinessException(ErrorCode.UNPAID_RESERVATION_EXISTS, "회원 " + memberId);
+        }
         return reservationRepository.save(Reservation.hold(member, slot, partySize, now)).getId();
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED) // hold()를 직접 부르므로 hold()의 설정이 적용되지 않는다
     public ReservationResponse create(Long memberId, CreateReservationRequest request) {
         Long id = hold(memberId, request.slotId(), request.partySize());
         return ReservationResponse.from(findWithSlotAndStore(id), LocalDateTime.now(clock));
