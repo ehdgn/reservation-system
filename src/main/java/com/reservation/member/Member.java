@@ -54,4 +54,12 @@ public class Member extends BaseTimeEntity {
         this.phone = phone;
         this.role = role;
     }
+
+    public void restrictUntil(LocalDateTime until) {
+        this.restrictedUntil = until;
+    }
+
+    public boolean isRestricted(LocalDateTime now) {
+        return restrictedUntil != null && now.isBefore(restrictedUntil);
+    }
 }

@@ -24,6 +24,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 예약 상태를 바꾸는 쓰기는 모두 이 서비스를 거친다 (CLAUDE.md: 쓰기는 한 곳에서)
@@ -70,6 +71,10 @@ public class ReservationService {
 
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "회원 " + memberId));
+        // 어차피 읽는 회원 정보로 마지막에 확인한다. 앞에서 확인하면 자리가 없어 거절될 요청도 슬롯 락을 쥔 채 조회가 하나 늘어난다
+        if (member.isRestricted(now)) {
+            throw new BusinessException(ErrorCode.RESERVATION_RESTRICTED, "제한 해제 " + member.getRestrictedUntil());
+        }
         return reservationRepository.save(Reservation.hold(member, slot, partySize, now)).getId();
     }
 
@@ -109,8 +114,9 @@ public class ReservationService {
     }
 
     // 취소·방문·노쇼는 자리를 늘리지 않으므로 슬롯 락 대신 조건부 UPDATE로 동시 변경을 막는다 (PLAN.md 4장).
-    // 예: 손님 취소와 사장님 노쇼가 동시에 오면 먼저 바꾼 쪽만 성공하고 나머지는 0건 → 409
-    @Transactional
+    // 예: 손님 취소와 사장님 노쇼가 동시에 오면 먼저 바꾼 쪽만 성공하고 나머지는 0건 → 409.
+    // READ_COMMITTED인 이유는 penalizeNoShow 주석 참고
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ReservationResponse changeStatus(Long loginMemberId, Long reservationId, ReservationStatus target) {
         LocalDateTime now = LocalDateTime.now(clock);
         Reservation reservation = findWithSlotAndStore(reservationId);
@@ -130,8 +136,27 @@ public class ReservationService {
                     paymentRepository.requestRefund(payment.getId(),
                             RefundPolicy.refundAmount(payment.getAmount(), now, reservation.getTimeSlot().startsAt()), now));
         }
+        if (target == ReservationStatus.NO_SHOW) {
+            penalizeNoShow(reservation, now);
+        }
         // 벌크 UPDATE 뒤에는 영속성 컨텍스트가 비워져 있어 다시 읽는다
         return ReservationResponse.from(findWithSlotAndStore(reservationId), now);
+    }
+
+    // 가게 두 곳이 같은 손님을 동시에 노쇼로 처리하면, 서로의 커밋 전 변경을 못 봐서 둘 다 "1번째"로 세고 제한이 빠진다.
+    // 그래서 회원 행을 잠가 한 줄로 세우고, 뒤에 온 쪽이 앞의 결과를 볼 수 있게 READ_COMMITTED로 센다
+    // (기본값 REPEATABLE READ는 락을 얻은 뒤에도 트랜잭션을 시작할 때의 옛 데이터를 보여준다)
+    private void penalizeNoShow(Reservation reservation, LocalDateTime now) {
+        LocalDate from = NoShowPolicy.countedFrom(now);
+        if (reservation.getTimeSlot().getSlotDate().isBefore(from)) return; // 오래된 예약을 늦게 처리한 것. 이미 받은 벌을 다시 시작시키지 않는다
+
+        Long memberId = reservation.getMember().getId();
+        Member member = memberRepository.findByIdForUpdate(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "회원 " + memberId));
+        if (NoShowPolicy.isRestricted(reservationRepository.countNoShowsSince(memberId, from))) {
+            member.restrictUntil(NoShowPolicy.restrictedUntil(now));
+            log.info("노쇼 누적으로 예약 제한: 회원 {}, {}까지", memberId, member.getRestrictedUntil());
+        }
     }
 
     // 결제를 시작할 수 있는 예약: 본인 것이고, 아직 만료되지 않은 HOLD

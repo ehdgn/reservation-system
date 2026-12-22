@@ -100,6 +100,15 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             """)
     List<Reservation> findByStoreAndDate(@Param("storeId") Long storeId, @Param("date") LocalDate date);
 
+    // 새 인덱스는 만들지 않았다. member_id 외래키 인덱스와 (status, hold_expires_at) 중 MySQL이 데이터 양을 보고 고른다 (docs/ERD.md)
+    @Query("""
+            select count(r) from Reservation r
+            where r.member.id = :memberId
+              and r.status = com.reservation.reservation.ReservationStatus.NO_SHOW
+              and r.timeSlot.slotDate >= :from
+            """)
+    long countNoShowsSince(@Param("memberId") Long memberId, @Param("from") LocalDate from);
+
     interface SlotUsage {
         Long getSlotId();
 
