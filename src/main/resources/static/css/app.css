@@ -85,6 +85,9 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .store-list a:hover .store-list-name { text-decoration: underline; }
 .store-list-name { font-family: var(--display); font-size: 1.5rem; color: var(--leaf); }
 .store-list-hours { grid-row: 1; grid-column: 2; align-self: center; text-align: right; font-variant-numeric: tabular-nums; }
+.store-closed { background: #dfe5e2; margin-inline: -.75rem; padding-inline: .75rem; }
+.store-closed .store-list-name { color: var(--quiet); }
+.store-closed .store-list-hours { font-weight: 600; }
 .has-visits { color: var(--leaf); font-weight: 600; }
 .store-list-address, .store-list-deposit { color: var(--quiet); }
 .store-list-deposit { text-align: right; }

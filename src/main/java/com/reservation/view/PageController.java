@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
@@ -62,13 +63,15 @@ public class PageController {
 
     @GetMapping("/")
     public String home(Model model) {
-        model.addAttribute("stores", storeService.list(PageResponse.newestFirst(0, HOME_STORES)));
+        model.addAttribute("stores", storeService.popular(HOME_STORES));
+        model.addAttribute("now", LocalTime.now(clock));
         return "home";
     }
 
     @GetMapping("/stores")
     public String stores(@RequestParam(defaultValue = "0") int page, Model model) {
         model.addAttribute("stores", storeService.list(latest(page)));
+        model.addAttribute("now", LocalTime.now(clock));
         return "stores";
     }
 

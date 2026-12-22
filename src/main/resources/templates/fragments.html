@@ -27,12 +27,13 @@
     </nav>
 </header>
 
+<!-- 영업 중이 아니어도 예약은 할 수 있어서, 어둡게만 하고 누를 수 있게 둔다 -->
 <ul th:fragment="store-list(stores)" class="store-list">
-    <li th:each="store : ${stores}">
+    <li th:each="store : ${stores}" th:with="open=${store.isOpenAt(now)}" th:classappend="${open} ? '' : 'store-closed'">
         <a th:href="@{/stores/{id}(id=${store.id})}">
             <span class="store-list-name" th:text="${store.name}">가게</span>
             <span class="store-list-address" th:text="${store.address}">주소</span>
-            <span class="store-list-hours" th:text="|${store.openTime}~${store.closeTime}|">11:00~22:00</span>
+            <span class="store-list-hours" th:text="${open} ? |${store.openTime}~${store.closeTime}| : (${now.isBefore(store.openTime)} ? |준비 중, ${store.openTime} 오픈| : |준비 중, 내일 ${store.openTime} 오픈|)">11:00~22:00</span>
             <span class="store-list-deposit" th:text="|1인 예약금 ${#numbers.formatInteger(store.depositPerPerson, 1, 'COMMA')}원|">1인 예약금 5,000원</span>
         </a>
     </li>

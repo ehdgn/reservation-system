@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 import com.reservation.ApiTestSupport;
 import com.reservation.member.Role;
@@ -20,6 +21,7 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 
@@ -58,6 +60,28 @@ class PageTest extends ApiTestSupport {
         mockMvc.perform(get("/stores/" + storeId).param("date", DAY.toString())).andExpect(status().isOk())
                 .andExpect(content().string(allOf(containsString("18자리"), containsString("20자리"),
                         containsString("로그인하고 예약하기"))));
+    }
+
+    @Test
+    void home_puts_stores_with_paid_reservations_first() throws Exception {
+        for (int i = 1; i <= 4; i++) createStore(owner); // 더 새로운 가게 4곳에 밀려 첫 화면에서 빠진다
+        String link = "href=\"/stores/" + storeId + "\"";
+        mockMvc.perform(get("/")).andExpect(content().string(not(containsString(link)))); // 아직 결제하지 않은 예약은 세지 않는다
+
+        jdbcTemplate.update("UPDATE reservations SET status = 'CONFIRMED', created_at = ? WHERE id = ?", NOW, reservationId);
+        mockMvc.perform(get("/")).andExpect(content().string(containsString(link)));
+
+        clock.setNow(NOW.plusDays(31)); // 30일이 지나면 세지 않는다
+        mockMvc.perform(get("/")).andExpect(content().string(not(containsString(link))));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"10:59, '준비 중, 11:00 오픈'", "11:00, 11:00~22:00", "21:59, 11:00~22:00", "22:00, '준비 중, 내일 11:00 오픈'"})
+    void closed_stores_show_when_they_open(LocalTime time, String text) throws Exception {
+        clock.setNow(NOW.with(time));
+        for (String path : new String[]{"/", "/stores"}) {
+            mockMvc.perform(get(path)).andExpect(content().string(containsString(">" + text + "<")));
+        }
     }
 
     @Test

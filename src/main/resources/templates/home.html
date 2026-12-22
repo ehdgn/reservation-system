@@ -32,7 +32,7 @@
     </ol>
 
     <th:block th:unless="${stores.empty}">
-        <h2>새로 들어온 식당</h2>
+        <h2>인기 식당</h2>
         <ul th:replace="~{fragments :: store-list(${stores})}"></ul>
         <p class="mt-3"><a href="/stores">식당 모두 보기</a></p>
     </th:block>

@@ -1,5 +1,7 @@
 package com.reservation.store;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -7,6 +9,7 @@ import com.reservation.global.error.BusinessException;
 import com.reservation.global.error.ErrorCode;
 import com.reservation.member.MemberRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -18,6 +21,9 @@ public class StoreService {
 
     private final StoreRepository storeRepository;
     private final MemberRepository memberRepository;
+    private final Clock clock;
+
+    private static final int POPULAR_DAYS = 30;
 
     @Transactional
     public StoreResponse create(Long ownerId, CreateStoreRequest request) {
@@ -73,6 +79,12 @@ public class StoreService {
     @Transactional(readOnly = true)
     public Page<StoreResponse> list(Pageable pageable) {
         return storeRepository.findAll(pageable).map(StoreResponse::from);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StoreResponse> popular(int count) {
+        return storeRepository.findPopular(LocalDateTime.now(clock).minusDays(POPULAR_DAYS), Limit.of(count)).stream()
+                .map(StoreResponse::from).toList();
     }
 
     @Transactional(readOnly = true)
