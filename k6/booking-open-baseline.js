@@ -85,7 +85,7 @@ export function setup() {
     const owner = sessionOf(http.request(...loginRequest(csrf, ownerEmail)));
 
     const store = http.post(`${BASE}/api/v1/stores`, JSON.stringify({
-        name: 'k6 식당', address: '서울', phone: '02-000-0000',
+        name: '합정 국밥', address: '서울 마포구 합정동', phone: '02-000-0000',
         openTime: '11:00', closeTime: '22:00', slotIntervalMinutes: 60,
         defaultCapacity: 20, maxPartySize: 6, depositPerPerson: 5000,
         bookingOpenDaysBefore: 14, bookingOpenTime: '10:00',

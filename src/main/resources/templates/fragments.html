@@ -17,6 +17,7 @@
     <nav class="container" aria-label="주 메뉴">
         <a class="site-name" href="/">식당 예약</a>
         <div class="site-links">
+            <a href="/stores">식당</a>
             <a sec:authorize="hasRole('CUSTOMER')" href="/reservations">내 예약</a>
             <a sec:authorize="hasRole('OWNER')" href="/owner">내 가게</a>
             <a sec:authorize="!isAuthenticated()" href="/login">로그인</a>
@@ -25,6 +26,17 @@
         </div>
     </nav>
 </header>
+
+<ul th:fragment="store-list(stores)" class="store-list">
+    <li th:each="store : ${stores}">
+        <a th:href="@{/stores/{id}(id=${store.id})}">
+            <span class="store-list-name" th:text="${store.name}">가게</span>
+            <span class="store-list-address" th:text="${store.address}">주소</span>
+            <span class="store-list-hours" th:text="|${store.openTime}~${store.closeTime}|">11:00~22:00</span>
+            <span class="store-list-deposit" th:text="|1인 예약금 ${#numbers.formatInteger(store.depositPerPerson, 1, 'COMMA')}원|">1인 예약금 5,000원</span>
+        </a>
+    </li>
+</ul>
 
 <nav th:fragment="pager(page, path)" th:if="${page.totalPages > 1}" class="pager" aria-label="페이지 이동">
     <a th:if="${page.hasPrevious()}" th:href="@{${path}(page=${page.number - 1})}">이전</a>

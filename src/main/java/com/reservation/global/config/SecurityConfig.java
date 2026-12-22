@@ -40,7 +40,7 @@ public class SecurityConfig {
                         // 카카오페이에서 돌아오는 주소와 결과 화면. 로그인을 요구하지 않는 이유는 PaymentController 주석에
                         .requestMatchers(HttpMethod.GET, "/payments/**").permitAll()
                         // 화면. 로그인이 필요한 화면을 그냥 열면 SecurityErrorHandler가 로그인 화면으로 보낸다
-                        .requestMatchers(HttpMethod.GET, "/", "/login", "/signup", "/stores/*",
+                        .requestMatchers(HttpMethod.GET, "/", "/login", "/signup", "/stores", "/stores/*",
                                 "/css/**", "/js/**", "/favicon.svg").permitAll()
                         .requestMatchers("/reservations").hasRole("CUSTOMER")
                         .requestMatchers("/owner", "/owner/**").hasRole("OWNER")

@@ -34,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class PageController {
 
     private static final int PAGE_SIZE = 20;
+    private static final int HOME_STORES = 4;
 
     private final StoreService storeService;
     private final SlotService slotService;
@@ -53,6 +54,12 @@ public class PageController {
     }
 
     @GetMapping("/")
+    public String home(Model model) {
+        model.addAttribute("stores", storeService.list(PageRequest.of(0, HOME_STORES, Sort.by(Sort.Direction.DESC, "id"))));
+        return "home";
+    }
+
+    @GetMapping("/stores")
     public String stores(@RequestParam(defaultValue = "0") int page, Model model) {
         model.addAttribute("stores", storeService.list(latest(page)));
         return "stores";

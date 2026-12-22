@@ -52,7 +52,9 @@ class PageTest extends ApiTestSupport {
 
     @Test
     void anyone_can_browse_stores_and_slots() throws Exception {
-        mockMvc.perform(get("/")).andExpect(status().isOk()).andExpect(content().string(containsString("테스트 식당")));
+        for (String path : new String[]{"/", "/stores"}) {
+            mockMvc.perform(get(path)).andExpect(status().isOk()).andExpect(content().string(containsString("테스트 식당")));
+        }
         mockMvc.perform(get("/stores/" + storeId).param("date", DAY.toString())).andExpect(status().isOk())
                 .andExpect(content().string(allOf(containsString("18자리"), containsString("20자리"),
                         containsString("로그인하고 예약하기"))));
@@ -151,7 +153,7 @@ class PageTest extends ApiTestSupport {
     void store_name_is_escaped() throws Exception {
         jdbcTemplate.update("UPDATE stores SET name = '<script>alert(1)</script>' WHERE id = ?", storeId);
 
-        for (String path : new String[]{"/", "/stores/" + storeId}) {
+        for (String path : new String[]{"/", "/stores", "/stores/" + storeId}) {
             mockMvc.perform(get(path)).andExpect(content().string(allOf(
                     not(containsString("<script>alert(1)")), containsString("&lt;script&gt;alert(1)"))));
         }
