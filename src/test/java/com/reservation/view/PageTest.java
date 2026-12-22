@@ -67,6 +67,12 @@ class PageTest extends ApiTestSupport {
     }
 
     @Test
+    void owner_sign_up_link_selects_the_owner_role() throws Exception {
+        mockMvc.perform(get("/signup?role=OWNER")).andExpect(content().string(containsString("value=\"OWNER\" checked")));
+        mockMvc.perform(get("/signup")).andExpect(content().string(not(containsString("value=\"OWNER\" checked"))));
+    }
+
+    @Test
     void pages_that_need_login_send_visitors_to_the_login_page() throws Exception {
         mockMvc.perform(get("/reservations?page=1")).andExpect(redirectedUrl("/login?next=%2Freservations%3Fpage%3D1"));
         mockMvc.perform(get("/owner")).andExpect(redirectedUrl("/login?next=%2Fowner"));
@@ -109,7 +115,7 @@ class PageTest extends ApiTestSupport {
         mockMvc.perform(get("/owner").cookie(owner)).andExpect(content().string(containsString("테스트 식당")));
         mockMvc.perform(get(url).cookie(owner)).andExpect(status().isOk())
                 .andExpect(content().string(allOf(containsString("테스트 2명"), containsString("손님 1팀, 모두 2명"), containsString("010-1234-5678"),
-                        not(containsString("data-status=\"NO_SHOW\"")))));
+                        containsString("data-status=\"CANCELED\""), not(containsString("data-status=\"NO_SHOW\"")))));
 
         clock.setNow(DAY.atTime(18, 0));
         mockMvc.perform(get(url).cookie(owner)).andExpect(content().string(containsString("data-status=\"NO_SHOW\"")));

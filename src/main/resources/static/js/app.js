@@ -43,7 +43,8 @@ export function showError(element, error) {
     element.hidden = false;
 }
 
-// 작업하는 동안 버튼을 잠가 두 번 눌리지 않게 하고, 실패하면 이유를 보여준다. 성공 여부를 돌려준다
+// 작업하는 동안 버튼을 잠그고, 실패하면 풀고 이유를 보여준다. 성공 여부를 돌려준다.
+// 성공해도 풀지 않는다: 다음 화면이 뜨기 전에 다시 눌러 가게가 두 개 생기는 일을 막는다. 같은 화면에 남는 작업은 직접 푼다
 export async function run(button, errorElement, work) {
     errorElement.hidden = true;
     button.disabled = true;
@@ -52,9 +53,8 @@ export async function run(button, errorElement, work) {
         return true;
     } catch (error) {
         showError(errorElement, error);
-        return false;
-    } finally {
         button.disabled = false;
+        return false;
     }
 }
 
@@ -144,6 +144,8 @@ onSubmit(document.getElementById('signup-form'), async form => {
     await api('POST', '/members', form);
     await login(form.email, form.password);
 });
+// 뒤로 가기로 돌아오면 브라우저가 옛 화면(잠긴 버튼, 멈춘 번호표)을 그대로 보여주므로 새로 읽는다
+addEventListener('pageshow', event => event.persisted && location.reload());
 document.querySelectorAll('[data-keep-next]').forEach(link => link.href += location.search);
 document.getElementById('logout')?.addEventListener('click', async () => {
     try {

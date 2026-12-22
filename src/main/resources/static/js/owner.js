@@ -16,10 +16,12 @@ if (page) {
         if (!button) return;
         const {reservationId, customer} = button.closest('li').dataset;
         const status = button.dataset.status;
-        const message = status === 'NO_SHOW'
-            ? `${customer}님을 노쇼로 처리할까요? 되돌릴 수 없고, 90일 안에 두 번이면 이 손님은 30일 동안 예약할 수 없습니다.`
-            : `${customer}님을 방문 완료로 처리할까요? 되돌릴 수 없습니다.`;
-        if (!await confirmDialog(message, status === 'NO_SHOW' ? '노쇼로 처리' : '방문 완료로 처리')) return;
+        const [message, action] = {
+            VISITED: [`${customer}님을 방문 완료로 처리할까요? 되돌릴 수 없습니다.`, '방문 완료로 처리'],
+            NO_SHOW: [`${customer}님을 노쇼로 처리할까요? 되돌릴 수 없고, 90일 안에 두 번이면 이 손님은 30일 동안 예약할 수 없습니다.`, '노쇼로 처리'],
+            CANCELED: [`${customer}님의 예약을 가게 사정으로 취소할까요? 예약금을 모두 돌려드립니다. 손님께 자동으로 알림이 가지 않으니 전화로 알려 주세요.`, '예약 취소']
+        }[status];
+        if (!await confirmDialog(message, action)) return;
         if (await run(button, error, () => api('PATCH', `/reservations/${reservationId}`, {status}))) location.reload();
     });
 
@@ -29,6 +31,11 @@ if (page) {
         if (await run(form.querySelector('button'), error,
             () => api('PATCH', `/stores/${storeId}/slots/${slotId}`, values(form)))) location.reload();
     }));
+
+    onSubmit(document.getElementById('store-info-form'), async form => {
+        await api('PATCH', `/stores/${storeId}`, form);
+        location.reload();
+    });
 
     const slotsForm = document.getElementById('slots-form');
     const result = document.getElementById('slots-result');
@@ -44,6 +51,7 @@ if (page) {
             link.textContent = '만든 날짜 보기';
             result.append(link);
             result.hidden = false;
+            slotsForm.querySelector('button').disabled = false;
         });
     });
 }

@@ -1,5 +1,5 @@
 // 예약하기: 줄 서기 → 차례 기다리기 → 예약(10분 맡아두기) → 카카오페이로 이동
-import {api, duration, goToLogin, goToPayment, serverClock, showError} from './app.js';
+import {api, ApiError, duration, goToLogin, goToPayment, serverClock, showError} from './app.js';
 
 const form = document.getElementById('booking');
 if (form) setUp();
@@ -21,7 +21,7 @@ function setUp() {
     const number = document.getElementById('queue-number');
     const hint = document.getElementById('queue-hint');
     const stop = document.getElementById('queue-stop');
-    let stopped = false;
+    let attempt = {stopped: false}; // 예약 시도마다 새로 만든다. 하나를 같이 쓰면 그만둔 줄이 되살아나 두 시간대를 모두 예약한다
 
     // 고른 인원보다 자리가 적은 시간은 고를 수 없게 한다 (최종 확인은 서버가 한다)
     function refreshSlots() {
@@ -56,7 +56,7 @@ function setUp() {
 
     // 차례가 되면 true, 손님이 그만두면 false.
     // 오픈 전에 받아 둔 입장권이 있으면 바로 입장으로 나오는데, 아직 예약은 안 되므로 열릴 때까지 계속 줄을 확인한다
-    async function waitForTurn() {
+    async function waitForTurn(mine) {
         let ticket = await api('POST', `/stores/${storeId}/queue-tickets`);
         while (ticket.status === 'WAITING' || now() < opensAt) {
             const early = now() < opensAt;
@@ -68,7 +68,7 @@ function setUp() {
                 : '차례가 되면 자동으로 예약합니다. 창을 닫지 마세요.';
             // 뒤쪽일수록 덜 자주 물어봐 서버 부담을 줄인다
             await new Promise(resolve => setTimeout(resolve, ticket.ahead > 200 ? 5000 : 2000));
-            if (stopped) return false;
+            if (mine.stopped) return false;
             try {
                 ticket = ticket.status === 'WAITING'
                     ? await api('GET', `/queue-tickets/${ticket.id}`)
@@ -79,18 +79,19 @@ function setUp() {
                 throw e;
             }
         }
-        return !stopped;
+        return !mine.stopped;
     }
 
-    async function book(slotId, partySize) {
-        if (!await waitForTurn()) return;
+    async function book(slotId, partySize, mine) {
+        if (!await waitForTurn(mine)) return;
         label.textContent = '자리를 맡고 있습니다';
         number.hidden = true;
         hint.textContent = '';
         stop.hidden = true; // 여기서부터는 되돌리려면 예약 취소를 해야 한다
         const reservation = await api('POST', '/reservations', {slotId, partySize});
         label.textContent = '카카오페이로 이동합니다';
-        hint.textContent = '10분 안에 결제하면 예약이 확정됩니다.';
+        const left = Date.parse(reservation.holdExpiresAt + '+09:00') - now(); // 시작 직전 예약은 10분보다 짧다
+        hint.textContent = `${duration(left)} 안에 결제하면 예약이 확정됩니다.`;
         try {
             await goToPayment(reservation.id);
         } catch (e) {
@@ -101,10 +102,15 @@ function setUp() {
 
     form.addEventListener('submit', async event => {
         event.preventDefault();
-        if (submit.hasAttribute('data-login-first')) return goToLogin();
         const chosen = form.querySelector('input[name=slotId]:checked');
+        // 모든 시간이 지났거나 마감이면 브라우저의 필수 입력 검사가 건너뛰어진다
+        if (!chosen) return showError(error, new ApiError(null, '고를 수 있는 시간이 없습니다. 다른 날짜나 인원을 골라 주세요.'));
+        if (submit.hasAttribute('data-login-first')) {
+            sessionStorage.setItem('choice', JSON.stringify({slotId: chosen.value, party: party.value}));
+            return goToLogin();
+        }
         error.hidden = true;
-        stopped = false;
+        const mine = attempt = {stopped: false};
         stop.hidden = false;
         number.hidden = true;
         label.textContent = '줄을 서고 있습니다';
@@ -114,30 +120,41 @@ function setUp() {
         document.getElementById('queue-choice').textContent = `${day} ${time}, ${party.value}명`;
         dialog.showModal();
         try {
-            await book(Number(chosen.value), Number(party.value));
-            if (stopped) dialog.close();
+            await book(Number(chosen.value), Number(party.value), mine);
         } catch (e) {
+            if (mine.stopped) return; // 이미 그만둔 줄의 오류
             dialog.close();
             showError(error, e);
+            if (e.code === 'DUPLICATE_RESERVATION') {
+                const link = document.createElement('a');
+                link.href = '/reservations';
+                link.textContent = '내 예약에서 확인하거나 결제하기';
+                error.append(' ', link);
+            }
             error.scrollIntoView({block: 'center'});
             if (e.code === 'SLOT_FULL') await loadRemaining().catch(console.error);
         }
     });
     stop.addEventListener('click', () => {
-        stopped = true;
+        attempt.stopped = true;
         dialog.close();
     });
     dialog.addEventListener('cancel', event => { // Esc 키
         if (stop.hidden) event.preventDefault();
-        else stopped = true;
+        else attempt.stopped = true;
     });
     party.addEventListener('change', () => {
         refreshSlots();
         refreshButton();
     });
-    // 카카오페이에서 뒤로 가기로 돌아오면 멈춘 번호표가 그대로 보이므로 새로 읽는다
-    addEventListener('pageshow', event => event.persisted && location.reload());
-
+    // 로그인하러 가기 전에 고른 시간과 인원을 되살린다
+    const choice = JSON.parse(sessionStorage.getItem('choice'));
+    sessionStorage.removeItem('choice');
+    const picked = choice && slots.map(s => s.querySelector('input')).find(input => input.value === choice.slotId);
+    if (picked) {
+        party.value = choice.party;
+        picked.checked = true;
+    }
     refreshSlots();
     refreshButton();
     setInterval(refreshButton, 1000);

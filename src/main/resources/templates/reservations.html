@@ -6,12 +6,14 @@
 <main class="container" id="reservations" th:data-server-now="${serverNow}">
     <h1>내 예약</h1>
     <p th:replace="~{fragments :: restriction}"></p>
+    <p class="notice" id="notice" role="status" hidden></p>
     <p class="form-error" role="alert" hidden></p>
     <p th:if="${reservations.empty}" class="empty">아직 예약이 없습니다. <a href="/stores">식당 고르기</a></p>
 
     <article th:each="t : ${reservations}" th:with="r=${t.reservation},s=${t.reservation.status.name()}"
              class="ticket" th:classappend="${s == 'HOLD' or s == 'CONFIRMED'} ? '' : 'ticket-used'"
-             th:data-reservation-id="${r.id}" th:data-refund="${t.refund}" th:data-deposit="${r.depositAmount}" th:data-status="${s}">
+             th:data-reservation-id="${r.id}" th:data-refund="${t.refund}" th:data-deposit="${r.depositAmount}" th:data-status="${s}"
+             th:data-full-refund-until="${t.fullRefundUntil}">
         <div class="ticket-main">
             <h2><a th:href="@{/stores/{id}(id=${r.storeId})}" th:text="${r.storeName}">가게</a></h2>
             <p class="ticket-time" th:text="|${#temporals.format(r.slotDate, 'M월 d일 (E)')} ${r.startTime}|">3월 8일 (월) 18:00</p>

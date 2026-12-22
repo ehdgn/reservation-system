@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import com.reservation.global.security.LoginMember;
+import com.reservation.global.web.PageResponse;
 import com.reservation.member.MemberService;
 import com.reservation.payment.RefundPolicy;
 import com.reservation.reservation.ReservationResponse;
@@ -19,8 +20,7 @@ import com.reservation.slot.SlotService;
 import com.reservation.store.StoreResponse;
 import com.reservation.store.StoreService;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -55,7 +55,7 @@ public class PageController {
 
     @GetMapping("/")
     public String home(Model model) {
-        model.addAttribute("stores", storeService.list(PageRequest.of(0, HOME_STORES, Sort.by(Sort.Direction.DESC, "id"))));
+        model.addAttribute("stores", storeService.list(PageResponse.newestFirst(0, HOME_STORES)));
         return "home";
     }
 
@@ -150,8 +150,8 @@ public class PageController {
         }
     }
 
-    private PageRequest latest(int page) {
-        return PageRequest.of(Math.max(page, 0), PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
+    private Pageable latest(int page) {
+        return PageResponse.newestFirst(page, PAGE_SIZE);
     }
 
     private long millis(LocalDateTime time) {
@@ -162,8 +162,9 @@ public class PageController {
     record SlotOption(Long id, LocalTime startTime, int remaining, boolean started) {
     }
 
-    // refund: 지금 취소하면 돌려받는 금액. 취소 버튼을 누르기 전에 알려준다
-    record ReservationTicket(ReservationResponse reservation, boolean cancellable, int refund) {
+    // refund: 지금 취소하면 돌려받는 금액. 취소 버튼을 누르기 전에 알려준다.
+    // fullRefundUntil: 화면을 열어 둔 사이 이 시각이 지나면 refund가 틀린 값이 된다
+    record ReservationTicket(ReservationResponse reservation, boolean cancellable, int refund, LocalDateTime fullRefundUntil) {
 
         static ReservationTicket of(ReservationResponse r, LocalDateTime now) {
             LocalDateTime startsAt = r.slotDate().atTime(r.startTime());
@@ -171,7 +172,7 @@ public class PageController {
                     && (r.status() == ReservationStatus.HOLD || r.status() == ReservationStatus.CONFIRMED);
             int refund = r.status() == ReservationStatus.CONFIRMED
                     ? RefundPolicy.refundAmount(r.depositAmount(), now, startsAt) : 0;
-            return new ReservationTicket(r, cancellable, refund);
+            return new ReservationTicket(r, cancellable, refund, RefundPolicy.fullRefundUntil(startsAt));
         }
     }
 }
