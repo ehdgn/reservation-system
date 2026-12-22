@@ -55,7 +55,7 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .site-header nav { display: flex; justify-content: space-between; align-items: center; gap: 1rem; max-width: 52rem; min-height: 4rem; }
 .site-name { font-family: var(--display); font-size: 1.4rem; text-decoration: none; }
 .site-links { display: flex; gap: 1.25rem; }
-.site-links a, .site-links button { text-decoration: none; }
+.site-links a, .site-links button { text-decoration: none; padding-block: .65rem; }
 .site-links a:hover, .site-links button:hover { text-decoration: underline; }
 .link-button { background: none; border: 0; padding: 0; color: var(--leaf); text-decoration: underline; }
 
@@ -72,7 +72,7 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .hero h1 { font-size: clamp(2.1rem, 6vw, 3.1rem); line-height: 1.2; margin-bottom: .75rem; text-wrap: balance; }
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; padding: 0; margin: 0; list-style: none; counter-reset: step; }
 .steps li { counter-increment: step; }
-.steps h3 { font-size: 1.3rem; margin-bottom: .35rem; }
+.steps h3 { font-size: 1.2rem; margin-bottom: .35rem; }
 .steps h3::before { content: counter(step) ". "; color: var(--leaf); }
 .steps p { margin: 0; color: var(--quiet); }
 
@@ -80,7 +80,7 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .lead-text { margin: -.5rem 0 1.75rem; color: var(--quiet); }
 .store-list { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
 .store-list li { border-bottom: 1px solid var(--line); }
-.store-list a { display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; padding: 1rem .25rem; color: inherit; text-decoration: none; }
+.store-list a { display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; padding: 1rem 0; color: inherit; text-decoration: none; }
 .store-list a:hover .store-list-name { text-decoration: underline; }
 .store-list-name { font-family: var(--display); font-size: 1.5rem; color: var(--leaf); }
 .store-list-hours { grid-row: 1; grid-column: 2; align-self: center; text-align: right; font-variant-numeric: tabular-nums; }
@@ -138,9 +138,11 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .ticket-tall .ticket-stub::before, .ticket-tall .ticket-stub::after { top: -11px; bottom: auto; background: #154e3d; }
 .ticket-tall .ticket-stub::before { left: -10px; }
 .ticket-tall .ticket-stub::after { left: auto; right: -10px; }
+.queue-number + p { text-wrap: balance; }
 .queue-number { font-family: var(--display); font-size: clamp(4.5rem, 24vw, 7rem); line-height: 1; font-variant-numeric: tabular-nums; }
 .queue > .btn { width: 100%; }
-.confirm { border: 0; border-radius: .5rem; padding: 1.5rem; max-width: 24rem; }
+.confirm { border: 0; border-radius: .5rem; padding: 1.5rem; width: min(24rem, 100vw - 2rem); }
+.confirm p { text-wrap: pretty; }
 .confirm div { display: flex; gap: .5rem; justify-content: flex-end; }
 .confirm::backdrop { background: rgb(22 36 31 / .6); }
 
@@ -163,12 +165,21 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .owner-slot header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem; }
 .owner-slot h3 { font-size: 1.5rem; margin: 0; }
 .owner-slot header p { margin: 0; color: var(--quiet); }
-.owner-slot summary { color: var(--leaf); }
+.owner-slot summary { color: var(--leaf); padding-block: .4rem; }
+/* 예약이 없는 시간은 작게 줄여, 손님이 오는 시간이 먼저 보이게 한다 */
+.owner-slot-empty { padding: .2rem 0; }
+.owner-slot-empty h3 { font-size: 1.15rem; color: var(--quiet); }
+.owner-slot-empty header p, .owner-slot-empty summary { font-size: .9rem; }
 .capacity-form { display: flex; gap: .5rem; margin-top: .5rem; }
 .capacity-form input { width: 6rem; }
 .owner-slot ul { list-style: none; padding: 0; margin: .5rem 0 0; }
-.owner-slot li { display: grid; grid-template-columns: 1fr 9rem 6rem 8rem; align-items: center; gap: .25rem 1rem; padding: .4rem 0; min-height: 2.9rem; }
+.owner-slot li { display: grid; grid-template-columns: 11rem 9rem 7rem 1fr; align-items: center; gap: .25rem 1rem; padding: .4rem 0; min-height: 2.9rem; }
+.owner-slot .actions { text-align: right; }
 .customer { font-weight: 600; }
+.gone, .gone a { color: var(--quiet); }
+.gone .customer { font-weight: 400; }
+.date-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; }
+.store-info { max-width: 28rem; }
 
 @media (max-width: 36rem) {
     .hero { grid-template-columns: 1fr; }
@@ -181,6 +192,14 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
     .ticket:not(.ticket-tall, .receipt, .hero) { grid-template-columns: 1fr 8rem; }
     .ticket-main { padding: 1rem; }
     .owner-slot li { grid-template-columns: 1fr auto; }
+    .owner-slot li > :nth-child(even) { text-align: right; }
+    .owner-slot details:not([open]) { margin-left: auto; }
+    .date-range { display: grid; grid-template-columns: 1fr 1fr; }
+    .date-range > div { min-width: 0; }
+    .date-range .btn { grid-column: 1 / -1; }
+    /* 손가락으로 누르기 쉬운 높이 */
+    .btn, .form-control, .form-select { min-height: 2.75rem; }
+    a.btn { display: inline-flex; align-items: center; justify-content: center; }
     /* 시간을 고르는 동안에도 예약 버튼이 화면 아래에 보이게 */
     .booking .btn { width: 100%; position: sticky; bottom: .75rem; box-shadow: 0 0 0 .75rem #fff; }
     .day-moves { flex-wrap: nowrap; }
