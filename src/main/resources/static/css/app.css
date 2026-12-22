@@ -53,7 +53,8 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 /* 위쪽 메뉴 */
 .site-header { border-bottom: 1px solid var(--line); }
 .site-header nav { display: flex; justify-content: space-between; align-items: center; gap: 1rem; max-width: 52rem; min-height: 4rem; }
-.site-name { font-family: var(--display); font-size: 1.4rem; text-decoration: none; }
+.site-logo { flex: none; }
+.site-logo svg { display: block; }
 .site-links { display: flex; gap: 1.25rem; }
 .site-links a, .site-links button { text-decoration: none; padding-block: .65rem; }
 .site-links a:hover, .site-links button:hover { text-decoration: underline; }
