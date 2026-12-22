@@ -35,6 +35,10 @@
                 <p>예약이 취소되었거나 결제 시간이 지나
                     <strong th:text="|${#numbers.formatInteger(refundAmount, 1, 'COMMA')}원|">0원</strong>을 돌려드리는 중입니다.</p>
             </div>
+            <p th:if="${reservation != null}" class="receipt-booking" th:with="r=${reservation}">
+                <strong th:text="${r.storeName}">가게</strong>
+                <span th:text="|${#temporals.format(r.slotDate, 'M월 d일 (E)')} ${r.startTime}, ${r.partySize}명|">3월 8일 (월) 18:00, 2명</span>
+            </p>
         </div>
         <div class="ticket-stub">
             <a class="btn btn-primary" href="/reservations">내 예약 보기</a>

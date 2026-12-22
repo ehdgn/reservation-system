@@ -60,6 +60,13 @@ class PageTest extends ApiTestSupport {
                         containsString("로그인하고 예약하기"))));
     }
 
+    @Test
+    void started_times_are_not_offered() throws Exception {
+        clock.setNow(DAY.atTime(18, 0));
+        mockMvc.perform(get("/stores/" + storeId)).andExpect(status().isOk())
+                .andExpect(content().string(allOf(not(containsString("<strong>18:00</strong>")), containsString("<strong>19:00</strong>"))));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/login", "/signup", "/css/app.css", "/js/app.js", "/js/booking.js", "/favicon.svg"})
     void public_pages_and_files_open_without_login(String path) throws Exception {

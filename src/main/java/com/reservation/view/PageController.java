@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -93,8 +92,9 @@ public class PageController {
         model.addAttribute("store", store);
         model.addAttribute("date", selected);
         model.addAttribute("days", today.datesUntil(today.plusDays(store.bookingOpenDaysBefore() + 1)).toList());
+        // 이미 시작한 시간은 예약할 수 없으니 보여주지 않는다
         model.addAttribute("slots", slotService.listByDate(storeId, selected).stream()
-                .map(s -> new SlotOption(s.id(), s.startTime(), s.remaining(), !now.isBefore(selected.atTime(s.startTime()))))
+                .filter(s -> now.isBefore(selected.atTime(s.startTime())))
                 .toList());
         model.addAttribute("opensAt", opensAt);
         // 오픈 직전에는 대기열이 줄만 세운다 (queue.lua). 그보다 일찍 줄을 서면 바로 입장해 버리고 입장권이 오픈 전에 만료된다
@@ -163,10 +163,6 @@ public class PageController {
 
     private long millis(LocalDateTime time) {
         return time.atZone(clock.getZone()).toInstant().toEpochMilli();
-    }
-
-    // started: 이미 시작해서 예약할 수 없는 시간대
-    record SlotOption(Long id, LocalTime startTime, int remaining, boolean started) {
     }
 
     // refund: 지금 취소하면 돌려받는 금액. 취소 버튼을 누르기 전에 알려준다.

@@ -57,6 +57,7 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .site-links { display: flex; gap: 1.25rem; }
 .site-links a, .site-links button { text-decoration: none; padding-block: .65rem; }
 .site-links a:hover, .site-links button:hover { text-decoration: underline; }
+.site-links [aria-current] { font-weight: 600; box-shadow: inset 0 -2px var(--leaf); }
 .link-button { background: none; border: 0; padding: 0; color: var(--leaf); text-decoration: underline; }
 
 /* 안내와 오류 */
@@ -89,8 +90,8 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 
 /* 예약하기 */
 .store-facts { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; color: var(--quiet); }
-.days { display: flex; gap: .25rem; overflow-x: auto; scrollbar-width: thin; padding: 4px 4px .75rem; }
-.days a { flex: 0 0 4rem; display: flex; flex-direction: column; align-items: center; padding: .5rem 0; border-radius: .5rem; color: inherit; text-decoration: none; }
+.days { display: flex; gap: .25rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 4px; scrollbar-width: thin; padding: 4px 4px .75rem; }
+.days a { scroll-snap-align: start; flex: 0 0 4rem; display: flex; flex-direction: column; align-items: center; padding: .5rem 0; border-radius: .5rem; color: inherit; text-decoration: none; }
 .days a:hover { background: #edf2f0; }
 .days .sunday { color: #b3261e; }
 .days .saturday { color: #1d5a9e; }
@@ -112,7 +113,11 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .slot input:disabled + .slot-body { border-color: var(--line); color: #66756f; }
 .booking > p { margin: 0; }
 .opening { font-size: 1.1rem; }
-.terms { color: var(--quiet); font-size: .9rem; }
+.terms { display: grid; grid-template-columns: auto 1fr; gap: .5rem 1.5rem; margin: 0; }
+.terms dd { margin: 0; color: var(--quiet); }
+.ticket.booking-ticket { grid-template-columns: 1fr 15rem; margin: 0; transition: background-color .2s; }
+.booking-ticket .ticket-main { align-self: center; }
+.booking-when { font-family: var(--display); font-size: 1.5rem; line-height: 1.3; }
 
 /* 식권: 본문과 떼어 내는 쪽지 사이에 절취선과 반원 홈 */
 .ticket { position: relative; display: grid; grid-template-columns: 1fr 10.5rem; background: var(--ticket); border-radius: .5rem; margin-bottom: 1rem; }
@@ -148,6 +153,8 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 
 /* 결제 결과 */
 .receipt { grid-template-columns: 1fr; margin-top: 1rem; }
+.receipt-booking { margin-top: 1rem !important; }
+.receipt-booking strong { display: block; font-family: var(--display); font-weight: 400; font-size: 1.4rem; }
 .receipt h1 { font-size: 1.9rem; margin: 0 0 .5rem; }
 .receipt .ticket-stub { border-left: 0; border-top: 2px dashed #fff; }
 .receipt .ticket-stub::before, .receipt .ticket-stub::after { top: -11px; bottom: auto; }
@@ -189,7 +196,7 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
     .hero .ticket-stub::before { left: -10px; }
     .hero .ticket-stub::after { left: auto; right: -10px; }
     .steps { grid-template-columns: 1fr; gap: 1.25rem; }
-    .ticket:not(.ticket-tall, .receipt, .hero) { grid-template-columns: 1fr 8rem; }
+    .ticket:not(.ticket-tall, .receipt, .hero, .booking-ticket) { grid-template-columns: 1fr 8rem; }
     .ticket-main { padding: 1rem; }
     .owner-slot li { grid-template-columns: 1fr auto; }
     .owner-slot li > :nth-child(even) { text-align: right; }
@@ -200,8 +207,11 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
     /* 손가락으로 누르기 쉬운 높이 */
     .btn, .form-control, .form-select { min-height: 2.75rem; }
     a.btn { display: inline-flex; align-items: center; justify-content: center; }
-    /* 시간을 고르는 동안에도 예약 버튼이 화면 아래에 보이게 */
-    .booking .btn { width: 100%; position: sticky; bottom: .75rem; box-shadow: 0 0 0 .75rem #fff; }
+    /* 시간을 고르는 동안에도 식권과 예약 버튼이 화면 아래에 보이게 */
+    .ticket.booking-ticket { grid-template-columns: 1fr 9rem; position: sticky; bottom: .75rem; z-index: 1; box-shadow: 0 0 0 .75rem #fff; }
+    .booking-ticket .ticket-main { padding: .75rem 1rem; }
+    .booking-ticket .ticket-stub { padding: .75rem; }
+    .booking-when { font-size: 1.2rem; }
     .day-moves { flex-wrap: nowrap; }
     .day-moves .form-control { flex: 1; min-width: 0; }
     .day-moves .btn { white-space: nowrap; padding-inline: .6rem; }

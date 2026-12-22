@@ -14,6 +14,8 @@ function setUp() {
     const submit = form.querySelector('[type=submit]');
     const error = form.querySelector('.form-error');
     const opening = document.getElementById('opening');
+    const ticket = document.getElementById('booking-ticket'); // 사장님이나 예약이 제한된 손님에게는 없다
+    const when = document.getElementById('booking-when');
     const slots = [...form.querySelectorAll('.slot')];
 
     const dialog = document.getElementById('queue');
@@ -27,9 +29,22 @@ function setUp() {
     function refreshSlots() {
         for (const slot of slots) {
             const input = slot.querySelector('input');
-            input.disabled = slot.dataset.started === 'true' || Number(slot.dataset.remaining) < Number(party.value);
+            input.disabled = Number(slot.dataset.remaining) < Number(party.value);
             if (input.disabled) input.checked = false;
         }
+    }
+
+    const chosenSlot = () => form.querySelector('input[name=slotId]:checked');
+    const choiceText = () => `${when.dataset.day} ${chosenSlot().closest('.slot').querySelector('strong').textContent}`;
+
+    // 시간을 고르면 회색 식권이 분홍색으로 채워진다
+    function refreshTicket() {
+        if (!ticket) return;
+        const chosen = chosenSlot();
+        ticket.classList.toggle('ticket-used', !chosen);
+        when.textContent = chosen ? choiceText() : '시간을 골라 주세요';
+        const amount = (deposit * Number(party.value)).toLocaleString('ko-KR');
+        document.getElementById('booking-cost').textContent = `${party.value}명, 예약금 ${amount}원`;
     }
 
     function refreshButton() {
@@ -40,18 +55,26 @@ function setUp() {
             + (current < lineOpensAt ? ` ${Math.round((opensAt - lineOpensAt) / 60000)}분 전부터 줄을 설 수 있습니다.` : ' 지금 줄을 서면 열리는 순서대로 입장합니다.');
         if (!submit || submit.hasAttribute('data-login-first')) return;
         submit.disabled = current < lineOpensAt;
-        const amount = (deposit * Number(party.value)).toLocaleString('ko-KR');
-        submit.textContent = early ? '미리 줄 서기' : `예약금 ${amount}원 결제하고 예약하기`;
+        submit.textContent = early ? '미리 줄 서기' : '결제하고 예약하기';
     }
 
     async function loadRemaining() {
         for (const fresh of await api('GET', `/stores/${storeId}/slots?date=${date}`)) {
             const slot = slots.find(s => s.querySelector('input').value === String(fresh.id));
-            if (!slot || slot.dataset.started === 'true') continue;
+            if (!slot) continue;
             slot.dataset.remaining = fresh.remaining;
             slot.querySelector('.slot-left').textContent = fresh.remaining === 0 ? '마감' : `${fresh.remaining}자리`;
         }
         refreshSlots();
+        refreshTicket();
+    }
+
+    // 앞사람이 줄어들 때만 숫자가 한 칸 내려오듯 움직여, 줄이 움직인다는 것을 알 수 있게 한다
+    function showNumber(text) {
+        if (!number.hidden && number.textContent !== text && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            number.animate([{transform: 'translateY(-.25em)', opacity: 0}, {transform: 'none', opacity: 1}], {duration: 300, easing: 'ease-out'});
+        }
+        number.textContent = text;
     }
 
     // 차례가 되면 true, 손님이 그만두면 false.
@@ -61,7 +84,7 @@ function setUp() {
         while (ticket.status === 'WAITING' || now() < opensAt) {
             const early = now() < opensAt;
             label.textContent = '내 앞에 기다리는 사람';
-            number.textContent = ticket.ahead.toLocaleString('ko-KR');
+            showNumber(ticket.ahead.toLocaleString('ko-KR'));
             number.hidden = false;
             hint.textContent = early
                 ? `${duration(opensAt - now())} 뒤에 입장을 시작합니다. 창을 닫지 마세요.`
@@ -102,8 +125,8 @@ function setUp() {
 
     form.addEventListener('submit', async event => {
         event.preventDefault();
-        const chosen = form.querySelector('input[name=slotId]:checked');
-        // 모든 시간이 지났거나 마감이면 브라우저의 필수 입력 검사가 건너뛰어진다
+        const chosen = chosenSlot();
+        // 모든 시간이 마감이면 브라우저의 필수 입력 검사가 건너뛰어진다
         if (!chosen) return showError(error, new ApiError(null, '고를 수 있는 시간이 없습니다. 다른 날짜나 인원을 골라 주세요.'));
         if (submit.hasAttribute('data-login-first')) {
             sessionStorage.setItem('choice', JSON.stringify({slotId: chosen.value, party: party.value}));
@@ -115,9 +138,7 @@ function setUp() {
         number.hidden = true;
         label.textContent = '줄을 서고 있습니다';
         hint.textContent = '';
-        const day = new Date(date).toLocaleDateString('ko-KR', {month: 'long', day: 'numeric', weekday: 'short', timeZone: 'UTC'});
-        const time = chosen.closest('.slot').querySelector('strong').textContent;
-        document.getElementById('queue-choice').textContent = `${day} ${time}, ${party.value}명`;
+        document.getElementById('queue-choice').textContent = `${choiceText()}, ${party.value}명`;
         dialog.showModal();
         try {
             await book(Number(chosen.value), Number(party.value), mine);
@@ -143,9 +164,9 @@ function setUp() {
         if (stop.hidden) event.preventDefault();
         else attempt.stopped = true;
     });
-    party.addEventListener('change', () => {
+    form.addEventListener('change', () => {
         refreshSlots();
-        refreshButton();
+        refreshTicket();
     });
     // 로그인하러 가기 전에 고른 시간과 인원을 되살린다
     const choice = JSON.parse(sessionStorage.getItem('choice'));
@@ -156,6 +177,7 @@ function setUp() {
         picked.checked = true;
     }
     refreshSlots();
+    refreshTicket();
     refreshButton();
     setInterval(refreshButton, 1000);
     document.querySelector('.days [aria-current]')?.scrollIntoView({block: 'nearest', inline: 'center'});

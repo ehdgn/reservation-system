@@ -1,6 +1,8 @@
 package com.reservation.payment;
 
 import com.reservation.global.security.LoginMember;
+import com.reservation.reservation.Reservation;
+import com.reservation.reservation.ReservationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 public class PaymentController {
 
     private final PaymentService paymentService;
+    private final ReservationService reservationService;
 
     // 손님만 (SecurityConfig), 그중에서도 예약한 본인만 (서비스). 결제 조회 API가 없어 Location은 주지 않는다
     @PostMapping("/api/v1/reservations/{reservationId}/payment")
@@ -43,13 +46,17 @@ public class PaymentController {
         return "redirect:/payments/{orderId}";
     }
 
-    // 로그인 없이 열리는 화면이라 상태와 금액만 보여준다 (가게·이름 등은 넣지 않는다)
+    // 로그인 없이 열리는 화면이라 상태와 금액만 보여준다. 가게와 시간은 예약한 손님이 로그인했을 때만 넣는다
     @GetMapping("/payments/{orderId}")
-    public String result(@PathVariable String orderId, Model model) {
+    public String result(@AuthenticationPrincipal LoginMember loginMember, @PathVariable String orderId, Model model) {
         Payment payment = paymentService.get(orderId);
         model.addAttribute("status", payment.getStatus().name());
         model.addAttribute("amount", payment.getAmount());
         model.addAttribute("refundAmount", payment.getRefundAmount());
+        Reservation reservation = payment.getReservation();
+        if (loginMember != null && loginMember.getId().equals(reservation.getMember().getId())) {
+            model.addAttribute("reservation", reservationService.get(loginMember.getId(), reservation.getId()));
+        }
         return "payment-result";
     }
 }

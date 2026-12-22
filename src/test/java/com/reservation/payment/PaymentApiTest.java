@@ -3,6 +3,7 @@ package com.reservation.payment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -91,7 +92,11 @@ class PaymentApiTest extends ApiTestSupport {
         assertState("CONFIRMED", "APPROVED", DEPOSIT);
         mockMvc.perform(get("/payments/" + orderId)).andExpect(status().isOk())
                 .andExpect(content().string(containsString("예약이 확정되었습니다")))
-                .andExpect(content().string(containsString("10,000")));
+                .andExpect(content().string(containsString("10,000")))
+                .andExpect(content().string(not(containsString("테스트 식당")))); // 로그인 없이 열리므로 어디를 예약했는지는 숨긴다
+        mockMvc.perform(get("/payments/" + orderId).cookie(customer)).andExpect(content().string(containsString("테스트 식당")));
+        mockMvc.perform(get("/payments/" + orderId).cookie(owner)).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("테스트 식당"))));
     }
 
     @Test

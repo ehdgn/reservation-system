@@ -146,6 +146,10 @@ onSubmit(document.getElementById('signup-form'), async form => {
 });
 // 뒤로 가기로 돌아오면 브라우저가 옛 화면(잠긴 버튼, 멈춘 번호표)을 그대로 보여주므로 새로 읽는다
 addEventListener('pageshow', event => event.persisted && location.reload());
+// 메뉴에서 지금 있는 곳 표시
+for (const link of document.querySelectorAll('.site-links a')) {
+    if ((location.pathname + '/').startsWith(link.pathname + '/')) link.setAttribute('aria-current', 'page');
+}
 document.querySelectorAll('[data-keep-next]').forEach(link => link.href += location.search);
 document.getElementById('logout')?.addEventListener('click', async () => {
     try {
