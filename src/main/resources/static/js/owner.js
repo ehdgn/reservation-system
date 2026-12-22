@@ -19,7 +19,7 @@ if (page) {
         const [message, action] = {
             VISITED: [`${customer}님을 방문 완료로 처리할까요? 되돌릴 수 없습니다.`, '방문 완료로 처리'],
             NO_SHOW: [`${customer}님을 노쇼로 처리할까요? 되돌릴 수 없고, 90일 안에 두 번이면 이 손님은 30일 동안 예약할 수 없습니다.`, '노쇼로 처리'],
-            CANCELED: [`${customer}님의 예약을 가게 사정으로 취소할까요? 예약금을 모두 돌려드립니다. 손님께 자동으로 알림이 가지 않으니 전화로 알려 주세요.`, '예약 취소']
+            CANCELED: [`${customer}님의 예약을 가게 사정으로 취소할까요? 예약금을 모두 돌려드립니다. 손님께 메일로 알립니다. 방문이 얼마 남지 않았다면 전화로도 알려 주세요.`, '예약 취소']
         }[status];
         if (!await confirmDialog(message, action)) return;
         if (await run(button, error, () => api('PATCH', `/reservations/${reservationId}`, {status}))) location.reload();

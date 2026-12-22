@@ -3,3 +3,5 @@
 schedule:
   expire-holds: "-"
   finish-payments: "-"
+  visit-reminders: "-"
+  send-notices: "-"

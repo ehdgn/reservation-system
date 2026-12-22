@@ -8,6 +8,8 @@ services:
   redis:
     ports: !reset []
     cpus: 1
+  mailpit:
+    ports: !reset []
   app:
     ports: !reset []
     cpus: 2

@@ -23,6 +23,23 @@ spring:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}
       timeout: 2s # 기본 60초. Redis가 멈추면 요청이 오래 매달리지 않고 빨리 실패하게 한다
+  mail: # 기본값은 compose.yaml의 연습용 메일함(Mailpit)
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties: # 기본값은 끝없이 기다린다. 메일 서버가 멈추면 알림 작업도 멈추지 않게 한다
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 10000
+      "[mail.smtp.writetimeout]": 10000
+  task:
+    scheduling:
+      pool:
+        size: 4 # 기본 1. 메일 서버가 느려도 예약 만료와 환불이 기다리지 않게 schedule의 작업 수만큼 둔다
+
+app:
+  base-url: ${APP_BASE_URL:http://localhost:8080} # 손님이 접속하는 주소. 결제 후 돌아올 곳과 메일 속 링크에 쓴다
+
+notice:
+  from: ${MAIL_FROM:no-reply@localhost}
 
 # 대기열 (PLAN.md 5장 ②)
 queue:
@@ -36,13 +53,18 @@ kakaopay:
   base-url: ${KAKAOPAY_BASE_URL:https://open-api.kakaopay.com}
   cid: ${KAKAOPAY_CID:TC0ONETIME}
   secret-key: ${KAKAOPAY_SECRET_KEY:} # 비어 있으면 앱은 켜지고 결제 준비만 502로 실패한다
-  callback-base-url: ${APP_BASE_URL:http://localhost:8080} # 결제 후 손님 브라우저가 돌아올 주소
+  callback-base-url: ${app.base-url} # 결제 후 손님 브라우저가 돌아올 주소
 
 schedule:
   expire-holds: "0 * * * * *"       # 매분
   finish-payments: "*/10 * * * * *" # 10초마다
+  visit-reminders: "0 0 10-20 * * *" # 10시부터 20시까지 매시간 (NoticeService)
+  send-notices: "*/10 * * * * *"
 
 management:
+  health:
+    mail:
+      enabled: false # 메일이 멈춰도 예약은 되므로 /health를 DOWN으로 만들지 않는다. 실패는 ERROR 로그와 notices 표에 남는다
   endpoints:
     web:
       base-path: /

@@ -184,6 +184,18 @@ HAVING SUM(r.party_size) > s.capacity;
 - 환불은 예약당 한 번뿐이라 (취소는 한 번만 가능) 별도 환불 테이블 없이 `canceled_amount`, `canceled_at`으로 충분해요.
 - `reservation.deposit_amount`는 "받아야 할 금액", `payment.amount`는 "실제로 받은 금액"이라 서로 다른 사실이에요. 승인 요청에 금액을 함께 보내서, 준비 때와 다르면 카카오페이가 거절하게 해요.
 
+### notice
+| 컬럼 | 타입 | 제약 | 설명 |
+|---|---|---|---|
+| id | BIGINT | PK | |
+| reservation_id | BIGINT | NOT NULL, FK → reservation | |
+| type | VARCHAR(20) | NOT NULL | `VISIT_REMINDER`(방문 전날), `STORE_CANCELED`(가게 취소) |
+| status | VARCHAR(20) | NOT NULL | `PENDING`, `SENT`, `SKIPPED`, `FAILED` |
+| attempts | INT | NOT NULL | 보내 본 횟수 |
+| next_attempt_at | DATETIME(6) | NOT NULL | 다음에 보낼 시각. 보내기 전에 먼저 미뤄 두어 서버 두 대가 같은 메일을 보내지 않게 함 |
+
+- 손님에게 보낼 메일의 할 일 목록이에요 (V5). 받는 주소와 내용은 저장하지 않고 보낼 때 예약에서 읽어요 (정규화).
+
 ## 인덱스
 
 MySQL InnoDB는 외래키 컬럼에 인덱스를 자동으로 만들어요. 아래는 그 외에 추가하는 것과 이유예요.
@@ -197,9 +209,11 @@ MySQL InnoDB는 외래키 컬럼에 인덱스를 자동으로 만들어요. 아�
 | payment | UNIQUE(order_id) | 결제 콜백과 결과 화면에서 주문번호로 조회 |
 | payment | UNIQUE(tid) | 같은 카카오페이 결제가 두 번 저장되지 않게 함 |
 | payment | (status, updated_at) | 결제 뒤처리 작업이 10초마다 환불 대기·멈춘 결제를 찾음. 결제 대부분은 `APPROVED`라 전체를 훑지 않게 함 |
+| notice | UNIQUE(reservation_id, type) | 같은 알림을 두 번 만들지 않음. `reservation_id` 외래키 인덱스 역할도 함 |
+| notice | (status, next_attempt_at) | 보내기 작업이 10초마다 보낼 메일을 찾음. 대부분은 `SENT`라 전체를 훑지 않게 함 |
 
 **추가하지 않은 것**
-- `time_slot(slot_date)`: 리마인드 메일 스케줄러가 "내일 슬롯"을 찾을 때 쓰지만 하루 한 번 실행이라 추가하지 않아요. 느리다는 측정값이 나오면 추가해요.
+- `time_slot(slot_date)`: 리마인드 메일 스케줄러가 "내일 슬롯"을 찾을 때 쓰지만 추가하지 않아요. 예약 20만 건, 슬롯 10만 건에서 재보니 75ms이고 하루 11번만 실행해요 (2026-12-23).
 - `reservation(member_id, status)`: 노쇼 횟수 계산과 내 예약 목록에 쓰이지만, 회원 한 명의 예약은 많지 않아 `member_id` 외래키 인덱스로 충분하다고 봤어요. (dev-team 검토에서 노쇼 집계용 인덱스 제안이 있었지만 측정 전이라 보류. 8주차 실행 계획에서는 데이터가 적어 `idx_reservations_status_expires`가 선택됐고, 데이터가 많을 때는 재보지 않았어요)
 
 ## DB에 두지 않는 것 (Redis)

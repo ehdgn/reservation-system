@@ -12,6 +12,8 @@ import com.reservation.global.error.ErrorCode;
 import com.reservation.member.Member;
 import com.reservation.member.MemberRepository;
 import com.reservation.member.Role;
+import com.reservation.notice.NoticeRepository;
+import com.reservation.notice.NoticeType;
 import com.reservation.payment.Payment;
 import com.reservation.payment.PaymentRepository;
 import com.reservation.payment.PaymentStatus;
@@ -41,6 +43,7 @@ public class ReservationService {
     private final MemberRepository memberRepository;
     private final StoreRepository storeRepository;
     private final PaymentRepository paymentRepository;
+    private final NoticeRepository noticeRepository;
     private final Clock clock;
 
     // READ_COMMITTED: 회원 락을 기다린 뒤, 먼저 끝난 요청이 만든 예약을 볼 수 있어야 한다 (기본값은 옛 데이터를 보여준다. penalizeNoShow 주석 참고)
@@ -157,6 +160,8 @@ public class ReservationService {
             paymentRepository.findByReservationIdAndStatus(reservationId, PaymentStatus.APPROVED).ifPresent(payment ->
                     paymentRepository.requestRefund(payment.getId(), byStore ? payment.getAmount()
                             : RefundPolicy.refundAmount(payment.getAmount(), now, reservation.getTimeSlot().startsAt()), now));
+            // 환불처럼 "보낼 것"만 적는다. 메일은 NoticeService.sendPending()이 보낸다
+            if (byStore) noticeRepository.add(reservationId, NoticeType.STORE_CANCELED.name(), now);
         }
         if (target == ReservationStatus.NO_SHOW) {
             penalizeNoShow(reservation, now);

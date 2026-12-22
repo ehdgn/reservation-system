@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 
 import com.reservation.member.Role;
+import com.reservation.notice.FakeMailSender;
 import com.reservation.payment.FakePaymentClient;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
@@ -25,7 +26,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
 
 // API 테스트 공통: 실제 MySQL·Redis로 앱을 띄우고, 회원가입·로그인·가게·슬롯 준비 도우미를 제공한다
-@Import({TestcontainersConfiguration.class, TestClockConfiguration.class, FakePaymentClient.class})
+@Import({TestcontainersConfiguration.class, TestClockConfiguration.class, FakePaymentClient.class, FakeMailSender.class})
 @SpringBootTest
 @AutoConfigureMockMvc
 public abstract class ApiTestSupport {
@@ -51,6 +52,7 @@ public abstract class ApiTestSupport {
     void cleanUpData() {
         clock.reset();
         redisTemplate.delete("store:popular");
+        jdbcTemplate.execute("DELETE FROM notices");
         jdbcTemplate.execute("DELETE FROM payments");
         jdbcTemplate.execute("DELETE FROM reservations");
         jdbcTemplate.execute("DELETE FROM time_slots");
