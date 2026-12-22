@@ -3,37 +3,43 @@
 <head th:replace="~{fragments :: head('결제 결과')}"></head>
 <body>
 <header th:replace="~{fragments :: header}"></header>
-<main class="container narrow" th:switch="${status}">
-    <div th:case="'APPROVED'">
-        <h1>예약이 확정되었습니다</h1>
-        <p>예약금 <span th:text="${#numbers.formatInteger(amount, 1, 'COMMA')}">0</span>원을 결제했습니다.</p>
+<main class="container narrow">
+    <div class="ticket receipt" th:classappend="${status == 'APPROVED' or status == 'APPROVING' or status == 'READY'} ? '' : 'ticket-used'">
+        <div class="ticket-main" th:switch="${status}">
+            <div th:case="'APPROVED'">
+                <h1>예약이 확정되었습니다</h1>
+                <p>예약금 <strong th:text="|${#numbers.formatInteger(amount, 1, 'COMMA')}원|">0원</strong>을 결제했습니다.</p>
+            </div>
+            <div th:case="'READY'">
+                <h1>아직 결제하지 않았습니다</h1>
+                <p>카카오페이 화면을 닫았다면 내 예약에서 다시 결제할 수 있습니다.</p>
+            </div>
+            <div th:case="'APPROVING'">
+                <h1>결제를 확인하고 있습니다</h1>
+                <p>몇 분 뒤 이 화면을 새로고침해 주세요. 다시 결제하지 않으셔도 됩니다.</p>
+            </div>
+            <div th:case="'FAILED'">
+                <h1>결제되지 않았습니다</h1>
+                <p>돈은 빠져나가지 않았습니다. 예약 시간이 남아 있으면 내 예약에서 다시 결제할 수 있습니다.</p>
+            </div>
+            <div th:case="'CANCELED'">
+                <h1>환불되었습니다</h1>
+                <p><strong th:text="|${#numbers.formatInteger(refundAmount, 1, 'COMMA')}원|">0원</strong>을 돌려드렸습니다.</p>
+            </div>
+            <div th:case="'PARTIAL_CANCELED'">
+                <h1>환불되었습니다</h1>
+                <p><strong th:text="|${#numbers.formatInteger(refundAmount, 1, 'COMMA')}원|">0원</strong>을 돌려드렸습니다.</p>
+            </div>
+            <div th:case="*">
+                <h1>환불하고 있습니다</h1>
+                <p>예약이 취소되었거나 결제 시간이 지나
+                    <strong th:text="|${#numbers.formatInteger(refundAmount, 1, 'COMMA')}원|">0원</strong>을 돌려드리는 중입니다.</p>
+            </div>
+        </div>
+        <div class="ticket-stub">
+            <a class="btn btn-primary" href="/reservations">내 예약 보기</a>
+        </div>
     </div>
-    <div th:case="'READY'">
-        <h1>아직 결제하지 않았습니다</h1>
-        <p>카카오페이 화면에서 결제를 마쳐 주세요.</p>
-    </div>
-    <div th:case="'APPROVING'">
-        <h1>결제를 확인하고 있습니다</h1>
-        <p>몇 분 뒤 이 화면을 새로고침해 주세요. 다시 결제하지 않으셔도 됩니다.</p>
-    </div>
-    <div th:case="'FAILED'">
-        <h1>결제되지 않았습니다</h1>
-        <p>돈은 빠져나가지 않았습니다. 예약 시간이 남아 있으면 다시 결제할 수 있습니다.</p>
-    </div>
-    <div th:case="'CANCELED'">
-        <h1>환불되었습니다</h1>
-        <p><span th:text="${#numbers.formatInteger(refundAmount, 1, 'COMMA')}">0</span>원을 돌려드렸습니다.</p>
-    </div>
-    <div th:case="'PARTIAL_CANCELED'">
-        <h1>환불되었습니다</h1>
-        <p><span th:text="${#numbers.formatInteger(refundAmount, 1, 'COMMA')}">0</span>원을 돌려드렸습니다.</p>
-    </div>
-    <div th:case="*">
-        <h1>환불하고 있습니다</h1>
-        <p>예약이 취소되었거나 결제 시간이 지나
-            <span th:text="${#numbers.formatInteger(refundAmount, 1, 'COMMA')}">0</span>원을 돌려드리는 중입니다.</p>
-    </div>
-    <a class="btn btn-primary mt-3" href="/reservations">내 예약 보기</a>
 </main>
 </body>
 </html>

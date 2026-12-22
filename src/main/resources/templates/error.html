@@ -6,7 +6,7 @@
 <main class="container narrow" th:switch="${status}">
     <div th:case="404">
         <h1>찾을 수 없는 페이지입니다</h1>
-        <p>주소가 바뀌었거나 없는 식당입니다.</p>
+        <p>주소를 잘못 입력했거나 사라진 페이지입니다.</p>
     </div>
     <div th:case="403">
         <h1>볼 수 없는 페이지입니다</h1>

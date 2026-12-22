@@ -4,6 +4,7 @@ import {api, ApiError, confirmDialog, duration, goToPayment, run, serverClock, s
 const page = document.getElementById('reservations');
 const error = page.querySelector('.form-error');
 const now = serverClock(page);
+const won = amount => Number(amount).toLocaleString('ko-KR') + '원';
 
 if (location.hash === '#payment-failed') {
     showError(error, new ApiError(null, '자리는 맡아 두었지만 카카오페이를 열지 못했습니다. 아래에서 다시 결제해 주세요.'));
@@ -12,14 +13,15 @@ if (location.hash === '#payment-failed') {
 page.addEventListener('click', async event => {
     const button = event.target.closest('[data-action]');
     if (!button) return;
-    const {reservationId, refund, status} = button.closest('.ticket').dataset;
+    const {reservationId, refund, deposit, status} = button.closest('.ticket').dataset;
 
     if (button.dataset.action === 'pay') {
         await run(button, error, () => goToPayment(reservationId));
         return;
     }
     const message = status === 'HOLD' ? '맡아 둔 자리를 취소할까요?'
-        : `예약을 취소할까요? 예약금 중 ${Number(refund).toLocaleString('ko-KR')}원을 돌려드립니다.`;
+        : refund === deposit ? `예약을 취소할까요? 예약금 ${won(deposit)}을 모두 돌려드립니다.`
+        : `예약을 취소할까요? 방문까지 24시간이 남지 않아 예약금 ${won(deposit)} 중 ${won(refund)}만 돌려드립니다.`;
     if (!await confirmDialog(message, '예약 취소')) return;
     if (await run(button, error, () => api('PATCH', `/reservations/${reservationId}`, {status: 'CANCELED'}))) {
         location.href = '/reservations' + location.search;

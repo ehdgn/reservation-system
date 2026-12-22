@@ -17,7 +17,8 @@
     <h2 id="days-title">날짜</h2>
     <nav class="days" aria-labelledby="days-title">
         <a th:each="day : ${days}" th:href="@{/stores/{id}(id=${store.id},date=${day})}"
-           th:aria-current="${day == date} ? 'date' : null">
+           th:aria-current="${day == date} ? 'date' : null"
+           th:classappend="${day.dayOfWeek.value == 7} ? 'sunday' : (${day.dayOfWeek.value == 6} ? 'saturday' : '')">
             <span th:text="${#temporals.format(day, 'E')}">월</span>
             <strong th:text="${#temporals.format(day, 'M.d')}">3.8</strong>
         </a>

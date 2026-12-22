@@ -11,7 +11,7 @@
 
     <article th:each="t : ${reservations}" th:with="r=${t.reservation},s=${t.reservation.status.name()}"
              class="ticket" th:classappend="${s == 'HOLD' or s == 'CONFIRMED'} ? '' : 'ticket-used'"
-             th:data-reservation-id="${r.id}" th:data-refund="${t.refund}" th:data-status="${s}">
+             th:data-reservation-id="${r.id}" th:data-refund="${t.refund}" th:data-deposit="${r.depositAmount}" th:data-status="${s}">
         <div class="ticket-main">
             <h2><a th:href="@{/stores/{id}(id=${r.storeId})}" th:text="${r.storeName}">가게</a></h2>
             <p class="ticket-time" th:text="|${#temporals.format(r.slotDate, 'M월 d일 (E)')} ${r.startTime}|">3월 8일 (월) 18:00</p>

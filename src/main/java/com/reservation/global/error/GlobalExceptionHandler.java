@@ -1,18 +1,22 @@
 package com.reservation.global.error;
 
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 // Spring MVC 표준 예외(없는 경로 404, 잘못된 메서드 405, 깨진 JSON 400 등)는 부모 클래스가 원래 상태 코드로 처리하고,
 // 응답 본문만 공통 에러 형식으로 바꾼다. 이걸 빼면 아래 Exception 핸들러가 전부 500으로 삼킴
@@ -26,6 +30,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         log.warn("업무 오류: {}", e.getMessage());
         return ResponseEntity.status(e.getErrorCode().getStatus())
                 .body(ErrorResponse.of(e.getErrorCode(), e.getDetails()));
+    }
+
+    // 주소창으로 없는 주소를 연 경우 (Accept: text/html). fetch나 k6는 text/html을 요청하지 않으므로 그대로 JSON을 받는다
+    @ExceptionHandler(exception = {NoResourceFoundException.class, BusinessException.class}, produces = MediaType.TEXT_HTML_VALUE)
+    public ModelAndView handlePageNotFound(Exception e) {
+        log.warn("화면 오류: {}", e.getMessage());
+        HttpStatus status = e instanceof BusinessException b ? b.getErrorCode().getStatus() : HttpStatus.NOT_FOUND;
+        return new ModelAndView("error", Map.of("status", status.value()), status);
     }
 
     // 로그인 실패. 이메일이 없는지 비밀번호가 틀렸는지 구분하지 않는다 (가입 여부를 알려주지 않기 위해)

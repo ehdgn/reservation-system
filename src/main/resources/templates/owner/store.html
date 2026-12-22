@@ -5,7 +5,7 @@
 <header th:replace="~{fragments :: header}"></header>
 <main class="container" id="owner-store" th:data-store-id="${store.id}">
     <h1 th:text="${store.name}">가게</h1>
-    <form class="day-picker" method="get">
+    <form class="day-picker day-moves" method="get">
         <a class="btn btn-outline-primary" th:href="@{/owner/stores/{id}(id=${store.id},date=${date.minusDays(1)})}">전날</a>
         <label class="visually-hidden" for="date">날짜</label>
         <input class="form-control" type="date" id="date" name="date" th:value="${date}" required>
@@ -13,6 +13,7 @@
         <a class="btn btn-outline-primary" th:href="@{/owner/stores/{id}(id=${store.id},date=${date.plusDays(1)})}">다음 날</a>
     </form>
     <h2 th:text="|${#temporals.format(date, 'M월 d일 (E)')} 예약|">3월 8일 (월) 예약</h2>
+    <p class="day-summary" th:unless="${slots.empty}" th:text="${teams == 0} ? '확정된 예약이 없습니다.' : |손님 ${teams}팀, 모두 ${guests}명|">손님 2팀, 모두 4명</p>
     <p class="form-error" role="alert" hidden></p>
 
     <p th:if="${slots.empty}" class="empty">이 날짜에는 예약받을 시간대가 없습니다. 아래에서 시간대를 만들어 주세요.</p>
@@ -34,7 +35,7 @@
             <li th:each="r : ${reservationsBySlot.get(slot.id)}"th:with="s=${r.status.name()}" th:data-reservation-id="${r.id}" th:data-customer="${r.customerName}">
                 <span class="customer" th:text="|${r.customerName} ${r.partySize}명|">김손님 2명</span>
                 <a th:href="|tel:${r.customerPhone}|" th:text="${r.customerPhone}">010-1234-5678</a>
-                <span class="status" th:switch="${s}">
+                <span class="status" th:classappend="|status-${s}|" th:switch="${s}">
                     <span th:case="'HOLD'">결제 대기</span>
                     <span th:case="'CONFIRMED'">예약 확정</span>
                     <span th:case="'VISITED'">방문 완료</span>

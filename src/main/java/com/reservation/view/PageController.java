@@ -128,6 +128,11 @@ public class PageController {
         model.addAttribute("today", today);
         model.addAttribute("slots", slotService.listByDate(storeId, selected));
         model.addAttribute("reservationsBySlot", reservations.stream().collect(Collectors.groupingBy(StoreReservationResponse::slotId)));
+        // 실제로 오는 손님만 센다 (결제 대기·취소·노쇼 제외)
+        List<StoreReservationResponse> coming = reservations.stream()
+                .filter(r -> r.status() == ReservationStatus.CONFIRMED || r.status() == ReservationStatus.VISITED).toList();
+        model.addAttribute("teams", coming.size());
+        model.addAttribute("guests", coming.stream().mapToInt(StoreReservationResponse::partySize).sum());
         model.addAttribute("now", now);
         return "owner/store";
     }

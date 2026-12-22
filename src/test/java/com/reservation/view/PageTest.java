@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -105,7 +106,7 @@ class PageTest extends ApiTestSupport {
 
         mockMvc.perform(get("/owner").cookie(owner)).andExpect(content().string(containsString("테스트 식당")));
         mockMvc.perform(get(url).cookie(owner)).andExpect(status().isOk())
-                .andExpect(content().string(allOf(containsString("테스트 2명"), containsString("010-1234-5678"),
+                .andExpect(content().string(allOf(containsString("테스트 2명"), containsString("손님 1팀, 모두 2명"), containsString("010-1234-5678"),
                         not(containsString("data-status=\"NO_SHOW\"")))));
 
         clock.setNow(DAY.atTime(18, 0));
@@ -132,6 +133,18 @@ class PageTest extends ApiTestSupport {
                 .andExpect(content().string(containsString("찾을 수 없는 페이지")));
         mockMvc.perform(get("/stores/" + storeId).param("date", "abc")).andExpect(status().isBadRequest())
                 .andExpect(content().string(containsString("주소를 확인해 주세요")));
+    }
+
+    // 브라우저가 보내는 Accept면 오류 화면, 그 밖(fetch, k6)에는 약속한 JSON
+    @Test
+    void unknown_address_is_a_page_for_browsers_and_json_for_others() throws Exception {
+        String browser = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+        for (String path : new String[]{"/no-such-page", "/payments/no-such-order"}) {
+            mockMvc.perform(get(path).cookie(customer).header("Accept", browser)).andExpect(status().isNotFound())
+                    .andExpect(content().string(containsString("찾을 수 없는 페이지")));
+            mockMvc.perform(get(path).cookie(customer).header("Accept", "*/*")).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("RESOURCE_NOT_FOUND"));
+        }
     }
 
     @Test

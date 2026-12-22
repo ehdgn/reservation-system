@@ -114,9 +114,10 @@ export function duration(ms) {
     const total = Math.max(0, Math.ceil(ms / 1000));
     const days = Math.floor(total / 86400), hours = Math.floor(total % 86400 / 3600);
     const minutes = Math.floor(total % 3600 / 60), seconds = total % 60;
-    if (days) return `${days}일 ${hours}시간`;
-    if (hours) return `${hours}시간 ${minutes}분`;
-    return minutes ? `${minutes}분 ${seconds}초` : `${seconds}초`;
+    if (days) return hours ? `${days}일 ${hours}시간` : `${days}일`;
+    if (hours) return minutes ? `${hours}시간 ${minutes}분` : `${hours}시간`;
+    if (minutes) return seconds ? `${minutes}분 ${seconds}초` : `${minutes}분`;
+    return `${seconds}초`;
 }
 
 export async function goToPayment(reservationId) {
