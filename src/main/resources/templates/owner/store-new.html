@@ -5,7 +5,9 @@
 <header th:replace="~{fragments :: header}"></header>
 <main class="container narrow">
     <h1>가게 등록하기</h1>
-    <form id="store-form" class="row g-3">
+    <form id="store-form">
+        <fieldset class="row g-3">
+        <legend>가게 정보</legend>
         <div class="col-12">
             <label class="form-label" for="name">가게 이름</label>
             <input class="form-control" id="name" name="name" maxlength="100" required>
@@ -18,6 +20,9 @@
             <label class="form-label" for="phone">전화번호</label>
             <input class="form-control" id="phone" name="phone" type="tel" maxlength="20" required>
         </div>
+        </fieldset>
+        <fieldset class="row g-3">
+        <legend>영업 시간과 자리</legend>
         <div class="col-6">
             <label class="form-label" for="openTime">영업 시작</label>
             <input class="form-control" id="openTime" name="openTime" type="time" value="11:00" required>
@@ -34,6 +39,9 @@
             <label class="form-label" for="defaultCapacity">시간대별 정원(명)</label>
             <input class="form-control" id="defaultCapacity" name="defaultCapacity" type="number" min="1" max="500" value="20" required>
         </div>
+        </fieldset>
+        <fieldset class="row g-3">
+        <legend>예약 규칙</legend>
         <div class="col-6">
             <label class="form-label" for="maxPartySize">한 예약의 최대 인원</label>
             <input class="form-control" id="maxPartySize" name="maxPartySize" type="number" min="1" max="20" value="6" required>
@@ -50,10 +58,10 @@
             <label class="form-label" for="bookingOpenTime">예약 여는 시각</label>
             <input class="form-control" id="bookingOpenTime" name="bookingOpenTime" type="time" value="10:00" required>
         </div>
-        <div class="col-12">
-            <p class="form-error" role="alert" hidden></p>
-            <button class="btn btn-primary" type="submit">가게 등록하기</button>
-        </div>
+        </fieldset>
+        <p class="form-error mt-3" role="alert" hidden></p>
+        <button class="btn btn-primary w-100 mt-4" type="submit">가게 등록하기</button>
+        <p class="form-text">등록한 뒤 시간대를 만들면 예약을 받을 수 있습니다.</p>
     </form>
 </main>
 <script type="module" src="/js/owner.js"></script>

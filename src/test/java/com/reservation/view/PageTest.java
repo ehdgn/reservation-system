@@ -104,14 +104,16 @@ class PageTest extends ApiTestSupport {
 
         jdbcTemplate.update("UPDATE reservations SET status = 'CONFIRMED' WHERE id = ?", reservationId);
         mockMvc.perform(get("/reservations").cookie(customer))
-                .andExpect(content().string(allOf(containsString("예약 확정"), containsString("data-refund=\"10000\""))));
+                .andExpect(content().string(allOf(containsString("예약 확정"), containsString("data-refund=\"10000\""),
+                        containsString("다가오는 예약"), containsString("7일 뒤"), not(containsString("지난 예약")))));
 
         clock.setNow(DAY.atTime(17, 0)); // 24시간 이내
         mockMvc.perform(get("/reservations").cookie(customer))
                 .andExpect(content().string(allOf(containsString("data-refund=\"5000\""), containsString("예약 취소"))));
 
         clock.setNow(DAY.atTime(18, 0)); // 시작함
-        mockMvc.perform(get("/reservations").cookie(customer)).andExpect(content().string(not(containsString("예약 취소"))));
+        mockMvc.perform(get("/reservations").cookie(customer))
+                .andExpect(content().string(allOf(not(containsString("예약 취소")), containsString("지난 예약"), not(containsString("다가오는 예약")))));
     }
 
     @Test
@@ -119,7 +121,11 @@ class PageTest extends ApiTestSupport {
         jdbcTemplate.update("UPDATE reservations SET status = 'CONFIRMED' WHERE id = ?", reservationId);
         String url = "/owner/stores/" + storeId + "?date=" + DAY;
 
-        mockMvc.perform(get("/owner").cookie(owner)).andExpect(content().string(containsString("테스트 식당")));
+        mockMvc.perform(get("/owner").cookie(owner))
+                .andExpect(content().string(allOf(containsString("테스트 식당"), containsString("오늘 예약 없음"))));
+        clock.setNow(DAY.atTime(9, 0));
+        mockMvc.perform(get("/owner").cookie(owner)).andExpect(content().string(containsString("오늘 1팀, 2명")));
+        clock.setNow(NOW);
         mockMvc.perform(get(url).cookie(owner)).andExpect(status().isOk())
                 .andExpect(content().string(allOf(containsString("테스트 2명"), containsString("손님 1팀, 모두 2명"), containsString("010-1234-5678"),
                         containsString("data-status=\"CANCELED\""), not(containsString("data-status=\"NO_SHOW\"")))));

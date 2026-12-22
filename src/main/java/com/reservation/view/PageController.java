@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -111,7 +113,12 @@ public class PageController {
         LocalDateTime now = LocalDateTime.now(clock);
         Page<ReservationResponse> reservations = reservationService.myReservations(loginMember.getId(), latest(page));
         Map<Long, Refund> refunds = paymentService.refunds(reservations.map(ReservationResponse::id).toList());
-        model.addAttribute("reservations", reservations.map(r -> ReservationTicket.of(r, refunds.get(r.id()), now)));
+        // 다가오는 예약은 가까운 날부터 위에, 나머지는 최근에 예약한 순서 그대로 아래에. 한 쪽(20개) 안에서만 나눈다
+        model.addAttribute("reservations", reservations);
+        model.addAttribute("tickets", reservations.stream().map(r -> ReservationTicket.of(r, refunds.get(r.id()), now))
+                .sorted(Comparator.comparing((ReservationTicket t) -> !t.upcoming())
+                        .thenComparing(t -> t.upcoming() ? t.reservation().slotDate().atTime(t.reservation().startTime()) : LocalDateTime.MAX))
+                .toList());
         model.addAttribute("serverNow", clock.millis());
         addRestriction(loginMember, model);
         return "reservations";
@@ -120,6 +127,7 @@ public class PageController {
     @GetMapping("/owner")
     public String ownerStores(@AuthenticationPrincipal LoginMember loginMember, Model model) {
         model.addAttribute("stores", storeService.listByOwner(loginMember.getId()));
+        model.addAttribute("visits", reservationService.todayVisits(loginMember.getId()));
         return "owner/stores";
     }
 
@@ -165,19 +173,20 @@ public class PageController {
         return time.atZone(clock.getZone()).toInstant().toEpochMilli();
     }
 
+    // upcoming: 아직 갈 수 있고 취소할 수도 있는 예약. daysLeft: 방문까지 남은 날
     // refund: 지금 취소하면 돌려받는 금액. 취소 버튼을 누르기 전에 알려준다.
     // fullRefundUntil: 화면을 열어 둔 사이 이 시각이 지나면 refund가 틀린 값이 된다
     // returned: 이미 끝난 예약에서 돌려주는 돈 (없으면 null)
-    record ReservationTicket(ReservationResponse reservation, boolean cancellable, int refund, LocalDateTime fullRefundUntil,
+    record ReservationTicket(ReservationResponse reservation, boolean upcoming, long daysLeft, int refund, LocalDateTime fullRefundUntil,
                              Refund returned) {
 
         static ReservationTicket of(ReservationResponse r, Refund returned, LocalDateTime now) {
             LocalDateTime startsAt = r.slotDate().atTime(r.startTime());
-            boolean cancellable = now.isBefore(startsAt)
+            boolean upcoming = now.isBefore(startsAt)
                     && (r.status() == ReservationStatus.HOLD || r.status() == ReservationStatus.CONFIRMED);
             int refund = r.status() == ReservationStatus.CONFIRMED
                     ? RefundPolicy.refundAmount(r.depositAmount(), now, startsAt) : 0;
-            return new ReservationTicket(r, cancellable, refund, RefundPolicy.fullRefundUntil(startsAt), returned);
+            return new ReservationTicket(r, upcoming, ChronoUnit.DAYS.between(now.toLocalDate(), r.slotDate()), refund, RefundPolicy.fullRefundUntil(startsAt), returned);
         }
     }
 }

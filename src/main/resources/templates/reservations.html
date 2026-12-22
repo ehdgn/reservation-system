@@ -8,10 +8,18 @@
     <p th:replace="~{fragments :: restriction}"></p>
     <p class="notice" id="notice" role="status" hidden></p>
     <p class="form-error" role="alert" hidden></p>
-    <p th:if="${reservations.empty}" class="empty">아직 예약이 없습니다. <a href="/stores">식당 고르기</a></p>
+    <div th:if="${reservations.empty}" class="ticket ticket-used">
+        <div class="ticket-main">
+            <h2>아직 예약이 없습니다</h2>
+            <p>식당을 고르면 여기에 식권이 생깁니다.</p>
+        </div>
+        <div class="ticket-stub"><a class="btn btn-primary" href="/stores">식당 고르기</a></div>
+    </div>
 
-    <article th:each="t : ${reservations}" th:with="r=${t.reservation},s=${t.reservation.status.name()}"
-             class="ticket" th:classappend="${s == 'HOLD' or s == 'CONFIRMED'} ? '' : 'ticket-used'"
+    <th:block th:each="t, each : ${tickets}">
+    <h2 th:if="${each.first or tickets[each.index - 1].upcoming != t.upcoming}" th:text="${t.upcoming} ? '다가오는 예약' : '지난 예약과 취소한 예약'">다가오는 예약</h2>
+    <article th:with="r=${t.reservation},s=${t.reservation.status.name()}"
+             class="ticket" th:classappend="${t.upcoming} ? '' : 'ticket-used'"
              th:data-reservation-id="${r.id}" th:data-refund="${t.refund}" th:data-deposit="${r.depositAmount}" th:data-status="${s}"
              th:data-full-refund-until="${t.fullRefundUntil}">
         <div class="ticket-main">
@@ -22,7 +30,8 @@
         <div class="ticket-stub" th:switch="${s}">
             <p th:case="'HOLD'"><strong>결제 대기</strong>
                 <span class="countdown" th:data-until="${r.holdExpiresAt}"></span></p>
-            <p th:case="'CONFIRMED'"><strong>예약 확정</strong></p>
+            <p th:case="'CONFIRMED'"><strong>예약 확정</strong>
+                <span th:if="${t.upcoming}" class="days-left" th:text="${t.daysLeft == 0 ? '오늘' : (t.daysLeft == 1 ? '내일' : t.daysLeft + '일 뒤')}">3일 뒤</span></p>
             <p th:case="'VISITED'"><strong>방문 완료</strong></p>
             <p th:case="'NO_SHOW'"><strong>방문하지 않음</strong></p>
             <p th:case="'CANCELED'"><strong th:text="${r.canceledBy == null} ? '취소됨' : (${r.canceledBy.name() == 'OWNER'} ? '가게가 취소함' : '직접 취소함')">취소됨</strong></p>
@@ -30,9 +39,10 @@
             <p th:if="${t.returned != null and (s == 'CANCELED' or s == 'EXPIRED')}"
                th:text="|${#numbers.formatInteger(t.returned.amount, 1, 'COMMA')}원 ${t.returned.refunded == t.returned.amount ? '환불 완료' : '환불 중'}|">10,000원 환불 완료</p>
             <button th:if="${s == 'HOLD'}" type="button" class="btn btn-primary btn-sm" data-action="pay">결제하기</button>
-            <button th:if="${t.cancellable}" type="button" class="btn btn-outline-primary btn-sm" data-action="cancel">예약 취소</button>
+            <button th:if="${t.upcoming}" type="button" class="btn btn-outline-primary btn-sm" data-action="cancel">예약 취소</button>
         </div>
     </article>
+    </th:block>
     <nav th:replace="~{fragments :: pager(${reservations}, '/reservations')}"></nav>
 </main>
 <script type="module" src="/js/reservations.js"></script>

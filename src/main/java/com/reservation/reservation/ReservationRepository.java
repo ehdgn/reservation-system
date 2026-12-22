@@ -117,6 +117,16 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             """)
     List<Reservation> findByStoreAndDate(@Param("storeId") Long storeId, @Param("date") LocalDate date);
 
+    // 사장님의 가게마다 그날 오는 손님 (결제 대기·취소·노쇼 제외). 예약이 없는 가게는 결과에 나오지 않는다
+    @Query("""
+            select s.store.id as storeId, count(r) as teams, sum(r.partySize) as guests
+            from Reservation r join r.timeSlot s
+            where s.store.owner.id = :ownerId and s.slotDate = :date
+              and r.status in (com.reservation.reservation.ReservationStatus.CONFIRMED, com.reservation.reservation.ReservationStatus.VISITED)
+            group by s.store.id
+            """)
+    List<StoreVisits> countVisitsByOwner(@Param("ownerId") Long ownerId, @Param("date") LocalDate date);
+
     // 새 인덱스는 만들지 않았다. member_id 외래키 인덱스와 (status, hold_expires_at) 중 MySQL이 데이터 양을 보고 고른다 (docs/ERD.md)
     @Query("""
             select count(r) from Reservation r
@@ -125,6 +135,14 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
               and r.timeSlot.slotDate >= :from
             """)
     long countNoShowsSince(@Param("memberId") Long memberId, @Param("from") LocalDate from);
+
+    interface StoreVisits {
+        Long getStoreId();
+
+        long getTeams();
+
+        long getGuests();
+    }
 
     interface SlotUsage {
         Long getSlotId();

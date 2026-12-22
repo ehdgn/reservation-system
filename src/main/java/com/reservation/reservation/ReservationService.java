@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import com.reservation.global.error.BusinessException;
 import com.reservation.global.error.ErrorCode;
@@ -117,6 +119,13 @@ public class ReservationService {
         return reservationRepository.findByStoreAndDate(storeId, date).stream()
                 .map(r -> StoreReservationResponse.from(r, now))
                 .toList();
+    }
+
+    // 가게 번호 → 오늘 오는 손님. 손님이 없는 가게는 들어 있지 않다
+    @Transactional(readOnly = true)
+    public Map<Long, ReservationRepository.StoreVisits> todayVisits(Long ownerId) {
+        return reservationRepository.countVisitsByOwner(ownerId, LocalDate.now(clock)).stream()
+                .collect(Collectors.toMap(ReservationRepository.StoreVisits::getStoreId, visits -> visits));
     }
 
     // 취소·방문·노쇼는 자리를 늘리지 않으므로 슬롯 락 대신 조건부 UPDATE로 동시 변경을 막는다 (PLAN.md 4장).
