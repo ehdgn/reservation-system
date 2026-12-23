@@ -30,7 +30,9 @@ final class ReservationTransitionPolicy {
             case VISITED, NO_SHOW -> {
                 // 해당 가게 사장님만. 결제된 예약만. 슬롯 시작 전에는 "안 왔다"를 판단할 수 없다
                 requireActor(isStoreOwner, "해당 가게 사장님만 처리할 수 있습니다");
-                requireFrom(current, target, ReservationStatus.CONFIRMED);
+                // 노쇼를 잘못 눌렀으면 방문으로 고칠 수 있다. 반대(방문 → 노쇼)는 나중에 손님에게 벌을 주는 일이라 막는다
+                if (target == ReservationStatus.VISITED) requireFrom(current, target, ReservationStatus.CONFIRMED, ReservationStatus.NO_SHOW);
+                else requireFrom(current, target, ReservationStatus.CONFIRMED);
                 if (now.isBefore(slotStartsAt)) {
                     throw invalid(current, target, "예약 시간이 되기 전에는 방문·노쇼를 처리할 수 없습니다");
                 }

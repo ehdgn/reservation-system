@@ -18,9 +18,10 @@ if (page) {
         const status = button.dataset.status;
         const [message, action] = {
             VISITED: [`${customer}님을 방문 완료로 처리할까요? 되돌릴 수 없습니다.`, '방문 완료로 처리'],
-            NO_SHOW: [`${customer}님을 노쇼로 처리할까요? 되돌릴 수 없고, 90일 안에 두 번이면 이 손님은 30일 동안 예약할 수 없습니다.`, '노쇼로 처리'],
+            NO_SHOW: [`${customer}님을 노쇼로 처리할까요? 90일 안에 두 번이면 이 손님은 30일 동안 예약할 수 없습니다. 잘못 눌렀다면 나중에 방문으로 고칠 수 있습니다.`, '노쇼로 처리'],
+            UNDO: [`${customer}님의 노쇼를 방문 완료로 고칠까요? 이 노쇼 때문에 걸린 예약 제한도 풀립니다. 다시 노쇼로 바꿀 수는 없습니다.`, '방문으로 고치기'],
             CANCELED: [`${customer}님의 예약을 가게 사정으로 취소할까요? 예약금을 모두 돌려드립니다. 손님께 메일로 알립니다. 방문이 얼마 남지 않았다면 전화로도 알려 주세요.`, '예약 취소']
-        }[status];
+        }['undo' in button.dataset ? 'UNDO' : status];
         if (!await confirmDialog(message, action)) return;
         if (await run(button, error, () => api('PATCH', `/reservations/${reservationId}`, {status}))) location.reload();
     });

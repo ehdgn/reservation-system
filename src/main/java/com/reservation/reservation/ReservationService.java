@@ -166,6 +166,9 @@ public class ReservationService {
         if (target == ReservationStatus.NO_SHOW) {
             penalizeNoShow(reservation, now);
         }
+        if (reservation.getStatus() == ReservationStatus.NO_SHOW) {
+            recalculateRestriction(reservation.getMember().getId());
+        }
         // 벌크 UPDATE 뒤에는 영속성 컨텍스트가 비워져 있어 다시 읽는다
         return ReservationResponse.from(findWithSlotAndStore(reservationId), now);
     }
@@ -184,6 +187,15 @@ public class ReservationService {
             member.restrictUntil(NoShowPolicy.restrictedUntil(now));
             log.info("노쇼 누적으로 예약 제한: 회원 {}, {}까지", memberId, member.getRestrictedUntil());
         }
+    }
+
+    // 노쇼를 방문으로 고친 뒤 제한을 다시 계산한다. 회원 락과 READ_COMMITTED가 필요한 이유는 penalizeNoShow와 같다
+    private void recalculateRestriction(Long memberId) {
+        Member member = memberRepository.findByIdForUpdate(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "회원 " + memberId));
+        if (member.getRestrictedUntil() == null) return;
+        member.restrictUntil(NoShowPolicy.restrictedUntil(reservationRepository.findNoShows(memberId)));
+        log.info("노쇼 취소로 예약 제한 다시 계산: 회원 {}, {}", memberId, member.getRestrictedUntil());
     }
 
     // 결제를 시작할 수 있는 예약: 본인 것이고, 아직 만료되지 않은 HOLD

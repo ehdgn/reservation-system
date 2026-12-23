@@ -192,6 +192,8 @@ class PageTest extends ApiTestSupport {
 
         clock.setNow(DAY.atTime(18, 0));
         mockMvc.perform(get(url).cookie(owner)).andExpect(content().string(containsString("data-status=\"NO_SHOW\"")));
+        jdbcTemplate.update("UPDATE reservations SET status = 'NO_SHOW' WHERE id = ?", reservationId);
+        mockMvc.perform(get(url).cookie(owner)).andExpect(content().string(containsString("방문으로 고치기")));
         mockMvc.perform(get("/owner/stores/new").cookie(owner)).andExpect(status().isOk());
     }
 

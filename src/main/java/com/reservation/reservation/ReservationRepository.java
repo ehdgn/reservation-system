@@ -136,6 +136,20 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             """)
     long countNoShowsSince(@Param("memberId") Long memberId, @Param("from") LocalDate from);
 
+    // 노쇼 예약은 처리한 뒤 다시 바뀌지 않으므로 updatedAt이 곧 노쇼로 처리한 시각이다
+    @Query("""
+            select r.timeSlot.slotDate as visitDate, r.updatedAt as markedAt from Reservation r
+            where r.member.id = :memberId
+              and r.status = com.reservation.reservation.ReservationStatus.NO_SHOW
+            """)
+    List<NoShow> findNoShows(@Param("memberId") Long memberId);
+
+    interface NoShow {
+        LocalDate getVisitDate();
+
+        LocalDateTime getMarkedAt();
+    }
+
     interface StoreVisits {
         Long getStoreId();
 

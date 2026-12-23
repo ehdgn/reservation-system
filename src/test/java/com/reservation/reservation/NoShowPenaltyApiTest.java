@@ -72,6 +72,33 @@ class NoShowPenaltyApiTest extends ApiTestSupport {
     }
 
     @Test
+    void fixing_a_wrong_no_show_lifts_the_restriction() throws Exception {
+        long wrong = confirmed(TODAY.minusDays(1));
+        mark(wrong, "NO_SHOW");
+        mark(confirmed(TODAY), "NO_SHOW");
+
+        mark(wrong, "VISITED");
+
+        assertThat(restrictedUntil()).isNull();
+        book(NOW).andExpect(status().isCreated());
+    }
+
+    // 노쇼 3번 중 마지막 하나만 잘못이면, 앞의 두 번으로 받은 제한은 원래 날짜까지 그대로다
+    @Test
+    void fixing_one_of_three_keeps_the_earlier_restriction() throws Exception {
+        mark(confirmed(TODAY.minusDays(1)), "NO_SHOW");
+        mark(confirmed(TODAY), "NO_SHOW");
+        clock.setNow(NOW.plusDays(5));
+        long wrong = confirmed(TODAY.plusDays(5));
+        mark(wrong, "NO_SHOW");
+        assertThat(restrictedUntil()).isEqualTo(NOW.plusDays(35));
+
+        mark(wrong, "VISITED");
+
+        assertThat(restrictedUntil()).isEqualTo(NOW.plusDays(30));
+    }
+
+    @Test
     void visits_are_not_counted() throws Exception {
         mark(confirmed(TODAY.minusDays(1)), "VISITED");
         mark(confirmed(TODAY), "NO_SHOW");

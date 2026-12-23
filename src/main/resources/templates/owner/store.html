@@ -51,6 +51,9 @@
                     <button type="button" class="btn btn-primary btn-sm" data-status="VISITED">방문</button>
                     <button type="button" class="btn btn-outline-danger btn-sm" data-status="NO_SHOW">노쇼</button>
                 </span>
+                <span class="actions" th:if="${s == 'NO_SHOW'}">
+                    <button type="button" class="btn btn-outline-primary btn-sm" data-status="VISITED" data-undo>방문으로 고치기</button>
+                </span>
             </li>
         </ul>
     </section>
