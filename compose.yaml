@@ -47,6 +47,7 @@ services:
       KAKAOPAY_SECRET_KEY: ${KAKAOPAY_SECRET_KEY:-}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080} # 결제 후 돌아올 주소. 배포하면 실제 주소로 바꿔야 결제가 끝난다
       KAKAOPAY_BASE_URL: ${KAKAOPAY_BASE_URL:-https://open-api.kakaopay.com}
+      DEMO_DATA: ${DEMO_DATA:-true} # 처음 켜도 둘러볼 식당이 있게 한다
     ports:
       - "8080:8080"
     depends_on:

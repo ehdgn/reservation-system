@@ -17,6 +17,7 @@ services:
     environment:
       KAKAOPAY_SECRET_KEY: "" # 부하 테스트가 실제 카카오페이를 부르지 않게 한다
       KAKAOPAY_BASE_URL: http://127.0.0.1:9
+      DEMO_DATA: "false" # 측정에 다른 가게가 섞이지 않게 한다
       QUEUE_ADMIT_PER_SECOND: ${ADMIT:-100}
       QUEUE_TOTAL_ADMIT_PER_SECOND: ${TOTAL:-200}
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${POOL:-10}

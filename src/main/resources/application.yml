@@ -33,10 +33,13 @@ spring:
   task:
     scheduling:
       pool:
-        size: 4 # 기본 1. 메일 서버가 느려도 예약 만료와 환불이 기다리지 않게 schedule의 작업 수만큼 둔다
+        size: 5 # 기본 1. 메일 서버가 느려도 예약 만료와 환불이 기다리지 않게 @Scheduled 작업 수만큼 둔다
 
 app:
   base-url: ${APP_BASE_URL:http://localhost:8080} # 손님이 접속하는 주소. 결제 후 돌아올 곳과 메일 속 링크에 쓴다
+
+demo:
+  data: ${DEMO_DATA:false} # true면 예시 식당과 시간대를 채운다 (DemoData)
 
 notice:
   from: ${MAIL_FROM:no-reply@localhost}
