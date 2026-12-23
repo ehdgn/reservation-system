@@ -144,6 +144,13 @@ class PageTest extends ApiTestSupport {
     }
 
     @Test
+    void visitors_are_told_it_is_a_demo_and_can_try_without_sign_up() throws Exception {
+        mockMvc.perform(get("/")).andExpect(content().string(containsString("포트폴리오용 데모입니다")));
+        mockMvc.perform(get("/login")).andExpect(content().string(allOf(
+                containsString("data-trial=\"CUSTOMER\""), containsString("data-trial=\"OWNER\""))));
+    }
+
+    @Test
     void owner_sign_up_link_selects_the_owner_role() throws Exception {
         mockMvc.perform(get("/signup?role=OWNER")).andExpect(content().string(containsString("value=\"OWNER\" checked")));
         mockMvc.perform(get("/signup")).andExpect(content().string(not(containsString("value=\"OWNER\" checked"))));

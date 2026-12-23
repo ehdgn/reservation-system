@@ -5,6 +5,15 @@
 <header th:replace="~{fragments :: header}"></header>
 <main class="container narrow">
     <h1>로그인</h1>
+    <section class="trial" aria-labelledby="trial-title">
+        <h2 id="trial-title">가입 없이 체험하기</h2>
+        <div class="roles">
+            <button type="button" class="btn btn-outline-primary" data-trial="CUSTOMER">손님으로 체험</button>
+            <button type="button" class="btn btn-outline-primary" data-trial="OWNER">사장님으로 체험</button>
+        </div>
+        <p class="form-text">누를 때마다 새 체험 계정을 만듭니다. 로그아웃하면 그 계정으로 다시 들어올 수 없습니다.</p>
+        <p class="form-error" role="alert" hidden></p>
+    </section>
     <form id="login-form">
         <div class="mb-3">
             <label class="form-label" for="email">이메일</label>

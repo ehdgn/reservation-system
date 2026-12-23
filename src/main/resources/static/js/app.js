@@ -137,6 +137,11 @@ function nextPage() {
     return next.origin === location.origin ? next : new URL('/', location.origin);
 }
 
+// crypto.randomUUID()는 HTTPS나 localhost에서만 된다
+function randomHex() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 async function login(email, password) {
     const member = await api('POST', '/sessions', {email, password});
     const next = nextPage();
@@ -149,6 +154,20 @@ onSubmit(document.getElementById('signup-form'), async form => {
     await api('POST', '/members', form);
     await login(form.email, form.password);
 });
+// 체험 계정을 함께 쓰면 한 사람이 자리를 맡은 동안 다른 사람은 예약할 수 없다. 그래서 누를 때마다 새로 만든다
+// shortcut: 체험 계정을 지우지 않는다. 계정이 많이 쌓이면 오래된 것을 지우는 작업이 필요
+const trialButtons = document.querySelectorAll('[data-trial]');
+trialButtons.forEach(button => button.addEventListener('click', async () => {
+    trialButtons.forEach(other => other.disabled = true); // 둘을 이어서 누르면 계정이 두 개 생긴다
+    const ok = await run(button, document.querySelector('.trial .form-error'), async () => {
+        const role = button.dataset.trial;
+        const email = `demo-${randomHex()}@example.com`; // example.com은 예시 전용 주소라 알림 메일이 남에게 가지 않는다
+        const password = randomHex();
+        await api('POST', '/members', {email, password, name: role === 'OWNER' ? '체험 사장님' : '체험 손님', phone: '010-0000-0000', role});
+        await login(email, password);
+    });
+    if (!ok) trialButtons.forEach(other => other.disabled = false);
+}));
 // 뒤로 가기로 돌아오면 브라우저가 옛 화면(잠긴 버튼, 멈춘 번호표)을 그대로 보여주므로 새로 읽는다
 addEventListener('pageshow', event => event.persisted && location.reload());
 // 메뉴에서 지금 있는 곳 표시

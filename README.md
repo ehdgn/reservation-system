@@ -122,7 +122,7 @@ Docker만 있으면 됩니다.
 docker compose up --build
 ```
 
-http://localhost:8080 을 열고, 사장님으로 가입해 가게와 시간대를 만든 뒤 손님으로 가입해 예약합니다.
+http://localhost:8080/login 에서 **사장님으로 체험**을 눌러 가게와 시간대를 만들고, 로그아웃한 뒤 **손님으로 체험**을 눌러 예약합니다. 가입하지 않아도 됩니다.
 
 앱이 보낸 메일은 밖으로 나가지 않고 연습용 메일함 http://localhost:8025 에 모입니다.
 
@@ -135,7 +135,7 @@ KAKAOPAY_SECRET_KEY=발급받은_키
 ### 테스트
 
 ```bash
-./gradlew test            # 테스트 157개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
+./gradlew test            # 테스트 158개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
 ./gradlew lockBenchmark   # 락 방식 비교
 ```
 
