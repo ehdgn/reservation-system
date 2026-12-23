@@ -95,6 +95,7 @@ class PageTest extends ApiTestSupport {
     void store_list_reads_closed_days_in_one_query(@Autowired jakarta.persistence.EntityManagerFactory factory) throws Exception {
         var stats = factory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
         stats.setStatisticsEnabled(true);
+        stats.clear(); // 먼저 돈 테스트가 센 쿼리가 남아 있을 수 있다
         try {
             mockMvc.perform(get("/stores"));
             long one = stats.getPrepareStatementCount();
