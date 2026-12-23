@@ -121,7 +121,8 @@ erDiagram
 - 슬롯의 예약 오픈 시점 = `slot_date - booking_open_days_before`일의 `booking_open_time`. 저장하지 않고 계산해요 (정규화). 몰림 부하 테스트의 기준 시각이에요.
 
 - 매주 쉬는 요일은 `store_closed_days (store_id, day_of_week)`에 요일마다 한 줄로 저장해요 (V4). 슬롯을 만들 때 건너뛰고, 예약할 때도 다시 확인해요.
-- 요일별 영업 시간과 특정 날짜 휴무(명절 등)는 아직 없어요.
+- 명절처럼 하루만 쉬는 날은 `store_holidays (store_id, holiday_date)`에 저장해요 (V7). 두 칸을 합친 기본키라 같은 날짜가 두 번 들어가지 않아요.
+- 요일별 영업 시간은 아직 없어요.
 
 ### time_slot
 | 컬럼 | 타입 | 제약 | 설명 |
@@ -182,6 +183,7 @@ HAVING SUM(r.party_size) > s.capacity;
 
 - 예약 하나에 결제가 여러 건일 수 있어요 (결제 창을 닫고 다시 시도하는 경우). 승인(`APPROVED`)된 것은 최대 1건이고, 이건 `ReservationService.confirmPaid`에서 보장해요. 두 번째로 결제된 건 바로 환불 대기가 돼요.
 - 환불은 예약당 한 번뿐이라 (취소는 한 번만 가능) 별도 환불 테이블 없이 `canceled_amount`, `canceled_at`으로 충분해요.
+- `refund_attempts`(시도한 횟수)와 `next_refund_at`(다음에 시도할 시각)으로 환불 재시도를 늦추고 멈춰요 (V6). 10번 실패하면 `status = 'REFUND_FAILED'`예요.
 - `reservation.deposit_amount`는 "받아야 할 금액", `payment.amount`는 "실제로 받은 금액"이라 서로 다른 사실이에요. 승인 요청에 금액을 함께 보내서, 준비 때와 다르면 카카오페이가 거절하게 해요.
 
 ### notice

@@ -74,6 +74,7 @@ HOLD(결제 대기, 10분) ──결제──▶ CONFIRMED ──방문──▶
 | `CONFIRMED` → `CANCELED` | 해당 가게 사장님 | 슬롯 시작 전, **항상 전액 환불** | 불필요 | 12-22 |
 | `CONFIRMED` → `VISITED` | 해당 가게 사장님 | 슬롯 시작 이후 | 불필요 | 4주차 |
 | `CONFIRMED` → `NO_SHOW` | 해당 가게 사장님 | 슬롯 시작 이후 | 불필요 | 4주차 |
+| `NO_SHOW` → `VISITED` | 해당 가게 사장님 | 슬롯 시작 이후 (잘못 누른 노쇼 고치기, 예약 제한도 다시 계산) | 불필요 | 12-23 |
 | 정원 변경 (슬롯) | 해당 가게 사장님 | - | **필요** (정원을 줄임) | 4주차 |
 
 - **슬롯 락이 필요한 기준:** "자리를 차지하거나 정원을 줄여서 초과 예약을 만들 수 있는 작업"만. 취소·방문·노쇼·만료는 자리를 늘리지 않으므로 락 대신 **조건부 UPDATE**(`WHERE id = ? AND status = 현재상태`)로 동시 변경을 막음. 바뀐 행이 0건이면 다른 요청이 먼저 바꾼 것 → 409.
@@ -193,12 +194,13 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
 | POST | `/api/v1/stores/{storeId}/slots` | 기간을 지정해 슬롯 일괄 생성 | 해당 사장님 |
 | PATCH | `/api/v1/stores/{storeId}/slots/{slotId}` | 슬롯 정원 변경. 현재 유효 예약 인원보다 작으면 `409` | 해당 사장님 |
 | GET | `/api/v1/stores/{storeId}/reservations?date=` | 가게 예약 현황 | 해당 사장님 |
+| PUT, DELETE | `/api/v1/stores/{storeId}/holidays/{date}` | 그 날짜 쉬기, 다시 예약받기. 여러 번 보내도 결과가 같음 | 해당 사장님 |
 | POST | `/api/v1/stores/{storeId}/queue-tickets` | 줄 서기, 순번표 발급. 이미 섰으면 같은 순번표 | 손님 |
 | GET | `/api/v1/queue-tickets/{ticketId}` | 내 앞 사람 수, 입장하면 입장권 만료 시각. 줄에 없으면 `404` | 본인 |
 | POST | `/api/v1/reservations` | 예약 생성(`HOLD`). 본문 `slotId`, `partySize`. 대기열 입장권이 없으면 `429`, 결제 전 예약이 이미 있으면 `409`, 노쇼로 제한 중이면 `403` | 손님 |
 | GET | `/api/v1/reservations/{reservationId}` | 예약 상세 | 본인, 해당 사장님 |
 | GET | `/api/v1/members/me/reservations` | 내 예약 목록 | 회원 |
-| PATCH | `/api/v1/reservations/{reservationId}` | 상태 변경. 손님은 `CANCELED`, 사장님은 `VISITED`, `NO_SHOW`, `CANCELED`(전액 환불). 허용되지 않는 변경은 `409` | 본인, 해당 사장님 |
+| PATCH | `/api/v1/reservations/{reservationId}` | 상태 변경. 손님은 `CANCELED`, 사장님은 `VISITED`(노쇼를 고칠 때도), `NO_SHOW`, `CANCELED`(전액 환불). 허용되지 않는 변경은 `409` | 본인, 해당 사장님 |
 | POST | `/api/v1/reservations/{reservationId}/payment` | 카카오페이 결제 준비, 결제 화면 URL 반환. 결제 서비스 장애면 `502` | 본인 |
 | GET | `/payments/kakao/{orderId}/approve`, `/cancel`, `/fail` | 카카오페이가 브라우저를 돌려보내는 콜백. 처리 후 결과 화면으로 리다이렉트 | 주문번호(UUID)를 아는 브라우저 |
 | GET | `/payments/{orderId}` | 결제 결과 화면 (상태와 금액만) | 주문번호(UUID)를 아는 브라우저 |
@@ -321,7 +323,7 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
   - **안전장치를 일부러 빼는 실험:** 회원 행 락이나 `READ_COMMITTED` 중 하나만 빼도 동시 노쇼 테스트가 10번 중 10번 실패. 락만으로는 부족함(락을 얻은 뒤에도 옛 스냅샷을 읽음, 6주차와 같은 함정)
   - 제한 확인은 예약 트랜잭션의 마지막. 자리가 없어 거절될 요청이 슬롯 락을 쥔 채 회원까지 조회하지 않게 함
   - 리마인드 메일은 나중으로 미룸(사용자 결정). 만들 때 개발용 메일함은 Mailpit을 쓰기로 함. `spring-boot-starter-mail` 추가는 그때 다시 확인
-  - 남긴 단순화: 노쇼를 잘못 눌러도 되돌리는 기능이 없음. 제한 중인 손님도 대기열에는 설 수 있어 예약할 때에야 거절됨 (화면을 만들 때 미리 안내)
+  - 남긴 단순화: 노쇼를 잘못 눌러도 되돌리는 기능이 없음(12-23에 추가). 제한 중인 손님도 대기열에는 설 수 있어 예약할 때에야 거절됨 (화면을 만들 때 미리 안내)
 - 2026-12-22: 화면 완료 (테스트 110개 통과). 새 Gradle 의존성 없음. Bootstrap CSS는 CDN에서 무결성 해시와 함께, 글꼴은 Google Fonts에서 받음
   - **화면 컨트롤러(`view`)는 읽기만 하고, 예약·취소 같은 쓰기는 화면의 JS가 기존 REST API를 호출.** 폼 전송용 경로를 따로 만들면 검증과 권한 확인이 두 벌이 됨
   - 로그인이 필요한 화면은 `/login?next=`로 보내고, API는 그대로 JSON 401·403. `next`는 우리 사이트 주소만 허용 (`/.//다른사이트`도 막히는 것 확인)
@@ -369,3 +371,7 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
   - **실험: 보내기 전 "맡기"(조건부 UPDATE)를 빼면 서버 8대 동시 실행 테스트가 실패**
   - 예약 작업용 스레드를 1개에서 4개로. 메일 서버가 느릴 때 환불과 예약 만료가 함께 밀리지 않게 함
   - 한계: 보낸 직후 서버가 꺼지면 한 번 더 갈 수 있음. 배포할 때 실제 메일 서버의 계정과 보안 연결 설정이 필요. 6번 실패한 메일은 ERROR 로그와 `FAILED`로만 남음
+- 2026-12-23: 배포 전에 남은 기능 3가지 추가. 새 라이브러리 없음. 테스트 157개
+  - **노쇼 고치기:** `NO_SHOW` → `VISITED`만 허용. 반대로 바꾸면 나중에 손님에게 벌을 줄 수 있어 막음. 제한은 무조건 풀지 않고 남은 노쇼로 다시 계산 (3번 중 하나만 잘못이면 앞의 2번으로 받은 제한은 그대로)
+  - **환불 재시도 제한:** 2분부터 두 배씩 기다리며 10번(약 17시간), 그 뒤 `REFUND_FAILED`로 멈추고 ERROR 로그. 손님 화면에는 "환불 지연"으로 보임. 사람이 카카오페이 기록을 확인한 뒤 처리하는 화면은 없음
+  - **특정 날짜 휴무:** `store_holidays` 테이블(V7). 매주 쉬는 요일과 같은 `isClosedOn`에서 확인하므로 예약, 시간대 만들기, 화면에 한 번에 적용. 이미 받은 예약은 남김
