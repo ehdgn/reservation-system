@@ -22,20 +22,23 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     // 여러 예약의 환불 금액을 한 번에 (예약마다 조회하는 N+1 방지). 환불이 없는 예약은 결과에 나오지 않는다
     @Query("""
-            select p.reservation.id as reservationId, sum(p.refundAmount) as amount, sum(p.canceledAmount) as refunded
+            select p.reservation.id as reservationId, sum(p.refundAmount) as amount, sum(p.canceledAmount) as refunded,
+                   sum(case when p.status = com.reservation.payment.PaymentStatus.REFUND_FAILED then 1 else 0 end) as failed
             from Payment p
             where p.reservation.id in :reservationIds and p.refundAmount > 0
             group by p.reservation.id
             """)
     List<Refund> findRefunds(@Param("reservationIds") List<Long> reservationIds);
 
-    // amount: 돌려주기로 한 금액, refunded: 실제로 돌려준 금액
+    // amount: 돌려주기로 한 금액, refunded: 실제로 돌려준 금액, failed: 여러 번 실패해 멈춘 환불 수
     interface Refund {
         Long getReservationId();
 
         long getAmount();
 
         long getRefunded();
+
+        long getFailed();
     }
 
     @Transactional
@@ -57,7 +60,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update Payment p
-            set p.status = com.reservation.payment.PaymentStatus.REFUND_PENDING, p.refundAmount = :refundAmount, p.updatedAt = :now
+            set p.status = com.reservation.payment.PaymentStatus.REFUND_PENDING, p.refundAmount = :refundAmount,
+                p.nextRefundAt = :now, p.updatedAt = :now
             where p.id = :id and p.status = com.reservation.payment.PaymentStatus.APPROVED
             """)
     int requestRefund(@Param("id") Long id, @Param("refundAmount") int refundAmount, @Param("now") LocalDateTime now);
@@ -71,20 +75,32 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             """)
     int markRefunded(@Param("id") Long id, @Param("to") PaymentStatus to, @Param("now") LocalDateTime now);
 
-    // 처리하다 멈춘 결제를 이어받는다. updatedAt을 지금으로 바꿔 다른 서버가 동시에 이어받지 못하게 한다
+    // 환불을 맡는다. 다음 시도 시각을 미리 미뤄 두어 다른 서버가 동시에 환불하지 않고, 내가 멈춰도 그때 다시 시도된다
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Payment p
+            set p.status = com.reservation.payment.PaymentStatus.REFUNDING, p.refundAttempts = p.refundAttempts + 1,
+                p.nextRefundAt = :retryAt, p.updatedAt = :now
+            where p.id = :id and p.nextRefundAt <= :now
+              and p.status in (com.reservation.payment.PaymentStatus.REFUND_PENDING, com.reservation.payment.PaymentStatus.REFUNDING)
+            """)
+    int claimRefund(@Param("id") Long id, @Param("retryAt") LocalDateTime retryAt, @Param("now") LocalDateTime now);
+
+    // 승인하다 멈춘 결제를 이어받는다. updatedAt을 지금으로 바꿔 다른 서버가 동시에 이어받지 못하게 한다
     @Transactional
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update Payment p set p.updatedAt = :now where p.id = :id and p.status = :status and p.updatedAt <= :staleBefore")
     int claimStale(@Param("id") Long id, @Param("status") PaymentStatus status,
                    @Param("staleBefore") LocalDateTime staleBefore, @Param("now") LocalDateTime now);
 
-    // 뒤처리할 결제: 환불 대기, 또는 승인·환불 도중 멈춘 것. idx_payments_status_updated 인덱스를 위한 조건
+    // 뒤처리할 결제: 시도할 때가 된 환불, 또는 승인 도중 멈춘 것. idx_payments_status_updated 인덱스를 위한 조건
     @Query("""
             select p from Payment p
-            where p.status = com.reservation.payment.PaymentStatus.REFUND_PENDING
-               or (p.status in (com.reservation.payment.PaymentStatus.APPROVING, com.reservation.payment.PaymentStatus.REFUNDING)
-                   and p.updatedAt <= :staleBefore)
+            where (p.status in (com.reservation.payment.PaymentStatus.REFUND_PENDING, com.reservation.payment.PaymentStatus.REFUNDING)
+                   and p.nextRefundAt <= :now)
+               or (p.status = com.reservation.payment.PaymentStatus.APPROVING and p.updatedAt <= :staleBefore)
             order by p.updatedAt
             """)
-    List<Payment> findUnfinished(@Param("staleBefore") LocalDateTime staleBefore, Limit limit);
+    List<Payment> findUnfinished(@Param("now") LocalDateTime now, @Param("staleBefore") LocalDateTime staleBefore, Limit limit);
 }

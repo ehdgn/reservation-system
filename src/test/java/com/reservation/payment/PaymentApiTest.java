@@ -348,6 +348,30 @@ class PaymentApiTest extends ApiTestSupport {
         assertThat(kakao.cancelCalls).hasValue(1);
     }
 
+    @Test
+    void refund_that_keeps_failing_waits_longer_and_finally_stops() throws Exception {
+        callback(prepare(), "approve?pg_token=token");
+        changeStatus(owner, "CANCELED");
+        kakao.cancelFailure = Failure.REJECTED;
+
+        LocalDateTime at = BOOKED;
+        for (int i = 0; i < PaymentService.MAX_REFUND_ATTEMPTS; i++) {
+            clock.setNow(at);
+            paymentService.finishPending();
+            assertThat(kakao.cancelCalls).hasValue(i + 1);
+            at = at.plus(PaymentService.STALE_AFTER.multipliedBy(1L << i));
+            clock.setNow(at.minusSeconds(1));
+            paymentService.finishPending();
+            assertThat(kakao.cancelCalls).as("기다리는 동안에는 보내지 않는다").hasValue(i + 1);
+        }
+
+        assertState("CANCELED", "REFUND_FAILED", DEPOSIT);
+        assertMyReservationsShow("환불 지연");
+        clock.setNow(at.plusDays(1));
+        paymentService.finishPending();
+        assertThat(kakao.cancelCalls).as("멈춘 뒤에는 다시 보내지 않는다").hasValue(PaymentService.MAX_REFUND_ATTEMPTS);
+    }
+
     // 서버 여러 대의 뒤처리 작업이 같은 순간에 돌아도 환불은 한 번
     @Test
     void concurrent_workers_refund_only_once() throws Exception {

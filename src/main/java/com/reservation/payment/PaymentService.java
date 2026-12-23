@@ -29,6 +29,8 @@ public class PaymentService {
     // 승인·환불을 맡은 쪽이 이 시간 넘게 소식이 없으면 멈춘 것으로 본다.
     // 정상 처리는 카카오페이 호출 두 번(연결 3초 + 응답 15초씩)이라 길어도 36초 → 아직 일하는 중인 것을 가로채지 않는다
     static final Duration STALE_AFTER = Duration.ofMinutes(2);
+    // 2분부터 두 배씩 기다린다. 마지막 시도까지 약 17시간이라 카카오페이가 하루 가까이 멈춰도 환불된다
+    static final int MAX_REFUND_ATTEMPTS = 10;
     private static final Limit BATCH = Limit.of(20);
 
     private final PaymentClient paymentClient;
@@ -101,7 +103,8 @@ public class PaymentService {
     // 서버가 여러 대여도 조건부 UPDATE로 맡은 한 대만 처리한다
     @Scheduled(cron = "${schedule.finish-payments}")
     public void finishPending() {
-        for (Payment payment : paymentRepository.findUnfinished(now().minus(STALE_AFTER), BATCH)) {
+        LocalDateTime start = now();
+        for (Payment payment : paymentRepository.findUnfinished(start, start.minus(STALE_AFTER), BATCH)) {
             try {
                 switch (payment.getStatus()) {
                     case APPROVING -> recoverApproval(payment);
@@ -109,8 +112,7 @@ public class PaymentService {
                     default -> throw new IllegalStateException("뒤처리 대상이 아닌 상태: " + payment.getStatus());
                 }
             } catch (RuntimeException e) {
-                // 하나가 실패해도 나머지는 계속한다. 실패한 것은 STALE_AFTER 뒤에 다시 시도한다
-                // shortcut: 계속 실패해도 끝없이 재시도하고 ERROR 로그만 남긴다. 실제 돈을 받게 되면 횟수 제한과 알림을 추가
+                // 하나가 실패해도 나머지는 계속한다. 실패한 것은 나중에 다시 시도한다
                 log.error("결제 뒤처리 실패: 결제 {}, 상태 {}", payment.getId(), payment.getStatus(), e);
             }
         }
@@ -128,14 +130,22 @@ public class PaymentService {
     }
 
     private void refund(Payment payment) {
-        boolean claimed = payment.getStatus() == PaymentStatus.REFUND_PENDING
-                ? paymentRepository.changeStatus(payment.getId(), PaymentStatus.REFUND_PENDING, PaymentStatus.REFUNDING, now()) == 1
-                : claimStale(payment);
-        if (!claimed) return;
+        LocalDateTime now = now();
+        int attempt = payment.getRefundAttempts() + 1;
+        LocalDateTime retryAt = now.plus(STALE_AFTER.multipliedBy(1L << payment.getRefundAttempts()));
+        if (paymentRepository.claimRefund(payment.getId(), retryAt, now) == 0) return;
 
-        // 지난번 환불 요청이 성공했는데 응답만 못 받았을 수 있다. 그대로 다시 보내면 50% 환불이 두 번 나가 전액이 된다
-        if (paymentClient.getOrder(payment.getTid()).canceledAmount() == 0) {
-            paymentClient.cancel(payment.getTid(), payment.getRefundAmount());
+        try {
+            // 지난번 환불 요청이 성공했는데 응답만 못 받았을 수 있다. 그대로 다시 보내면 50% 환불이 두 번 나가 전액이 된다
+            if (paymentClient.getOrder(payment.getTid()).canceledAmount() == 0) {
+                paymentClient.cancel(payment.getTid(), payment.getRefundAmount());
+            }
+        } catch (RuntimeException e) {
+            if (attempt >= MAX_REFUND_ATTEMPTS) {
+                paymentRepository.changeStatus(payment.getId(), PaymentStatus.REFUNDING, PaymentStatus.REFUND_FAILED, now());
+                log.error("환불 {}번 실패로 멈춤. 카카오페이 기록 확인 필요: 결제 {}, {}원", attempt, payment.getId(), payment.getRefundAmount());
+            }
+            throw e;
         }
         PaymentStatus done = payment.getRefundAmount() == payment.getAmount()
                 ? PaymentStatus.CANCELED : PaymentStatus.PARTIAL_CANCELED;

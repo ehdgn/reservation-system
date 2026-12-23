@@ -1,6 +1,6 @@
 package com.reservation.payment;
 
-// READY → APPROVING → APPROVED → REFUND_PENDING → REFUNDING → CANCELED / PARTIAL_CANCELED
+// READY → APPROVING → APPROVED → REFUND_PENDING → REFUNDING → CANCELED / PARTIAL_CANCELED / REFUND_FAILED
 //   └────────┴→ FAILED
 public enum PaymentStatus {
     READY,            // 결제 화면으로 보냄
@@ -10,5 +10,6 @@ public enum PaymentStatus {
     REFUND_PENDING,   // 환불하기로 함 (예약 취소와 같은 트랜잭션에서 기록)
     REFUNDING,        // 카카오페이에 환불을 요청함
     CANCELED,         // 전액 환불 완료
-    PARTIAL_CANCELED  // 일부 환불 완료
+    PARTIAL_CANCELED, // 일부 환불 완료
+    REFUND_FAILED     // 여러 번 실패해 멈춤. 사람이 카카오페이 기록을 확인해야 한다
 }

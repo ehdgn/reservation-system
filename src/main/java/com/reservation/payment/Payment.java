@@ -59,6 +59,12 @@ public class Payment extends BaseTimeEntity {
     @Column(nullable = false)
     private int canceledAmount;
 
+    @Column(nullable = false)
+    private int refundAttempts;
+
+    // 다음에 환불을 시도할 시각
+    private LocalDateTime nextRefundAt;
+
     private LocalDateTime approvedAt;
 
     private LocalDateTime canceledAt;
