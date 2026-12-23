@@ -205,7 +205,7 @@ function showUnread({count, latest}) {
     // 알림함에서는 목록에, 결제 결과 화면에서는 본문에 같은 내용이 이미 있다
     if (document.querySelector(`#notice-list[data-latest="${latest.id}"]`) || location.pathname.startsWith('/payments/')) return;
     const link = document.createElement('a');
-    link.href = '/notices';
+    link.href = latest.type === 'VACANCY' ? latest.link : '/notices'; // 빈자리는 먼저 예약해야 잡을 수 있다
     link.textContent = latest.title;
     const close = button('닫기', 'link-button');
     close.onclick = () => box.replaceChildren();
@@ -218,6 +218,11 @@ if (bell) {
     const latest = document.querySelector('#notice-list:has(.unread)')?.dataset.latest;
     if (latest) api('PATCH', '/notices', {readUpTo: Number(latest)}).catch(console.error); // 실패하면 다음에 열 때 다시 읽음으로 바뀐다
 }
+
+document.querySelectorAll('[data-unwatch]').forEach(button => button.addEventListener('click', async () => {
+    const ok = await run(button, document.querySelector('.watches .form-error'), () => api('DELETE', `/slots/${button.dataset.unwatch}/vacancy-watch`));
+    if (ok) location.reload();
+}));
 
 document.getElementById('logout')?.addEventListener('click', async () => {
     try {

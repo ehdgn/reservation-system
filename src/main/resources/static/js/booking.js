@@ -1,5 +1,5 @@
 // 예약하기: 줄 서기 → 차례 기다리기 → 예약(10분 맡아두기) → 카카오페이로 이동
-import {api, ApiError, duration, goToLogin, goToPayment, serverClock, showError} from './app.js';
+import {api, ApiError, duration, goToLogin, goToPayment, run, serverClock, showError} from './app.js';
 
 const form = document.getElementById('booking');
 if (form) setUp();
@@ -25,11 +25,18 @@ function setUp() {
     const stop = document.getElementById('queue-stop');
     let attempt = {stopped: false}; // 예약 시도마다 새로 만든다. 하나를 같이 쓰면 그만둔 줄이 되살아나 두 시간대를 모두 예약한다
 
-    // 고른 인원보다 자리가 적은 시간은 고를 수 없게 한다 (최종 확인은 서버가 한다)
+    // 고른 인원보다 자리가 적은 시간은 예약 대신 빈자리 알림을 신청한다. 예약할 수 없는 사람은 고를 수도 없다
+    const isFull = slot => Number(slot.dataset.remaining) < Number(party.value);
+    const isWatching = slot => slot.dataset.watching === party.value;
+    let saving = false; // 신청을 보내는 동안 1초마다 도는 refreshButton이 버튼을 풀지 않게 한다
+
     function refreshSlots() {
         for (const slot of slots) {
             const input = slot.querySelector('input');
-            input.disabled = Number(slot.dataset.remaining) < Number(party.value);
+            const remaining = Number(slot.dataset.remaining);
+            slot.classList.toggle('slot-full', isFull(slot));
+            slot.querySelector('.slot-left').textContent = remaining ? `${remaining}자리` : slot.dataset.watching ? '알림 신청함' : '마감';
+            input.disabled = isFull(slot) && !ticket;
             if (input.disabled) input.checked = false;
         }
     }
@@ -41,8 +48,15 @@ function setUp() {
     function refreshTicket() {
         if (!ticket) return;
         const chosen = chosenSlot();
-        ticket.classList.toggle('ticket-used', !chosen);
+        const slot = chosen?.closest('.slot');
+        ticket.classList.toggle('ticket-used', !slot || isFull(slot));
         when.textContent = chosen ? choiceText() : '시간을 골라 주세요';
+        if (slot && isFull(slot)) {
+            document.getElementById('booking-cost').textContent = isWatching(slot)
+                ? `${party.value}명 자리가 나면 알림함과 메일로 알려드립니다.`
+                : slot.dataset.watching ? `${slot.dataset.watching}명으로 알림을 신청해 두었습니다.` : `지금은 ${party.value}명이 앉을 자리가 없습니다.`;
+            return;
+        }
         const amount = (deposit * Number(party.value)).toLocaleString('ko-KR');
         document.getElementById('booking-cost').textContent = `${party.value}명, 예약금 ${amount}원`;
     }
@@ -53,7 +67,16 @@ function setUp() {
         opening.hidden = !early;
         if (early) opening.textContent = `${duration(opensAt - current)} 뒤에 예약이 열립니다.`
             + (current < lineOpensAt ? ` ${Math.round((opensAt - lineOpensAt) / 60000)}분 전부터 줄을 설 수 있습니다.` : ' 지금 줄을 서면 열리는 순서대로 입장합니다.');
-        if (!submit || submit.hasAttribute('data-login-first')) return;
+        if (!submit || saving) return;
+        const slot = chosenSlot()?.closest('.slot');
+        const loginFirst = submit.hasAttribute('data-login-first');
+        if (slot && isFull(slot)) {
+            submit.disabled = false;
+            submit.textContent = loginFirst ? '로그인하고 빈자리 알림 받기' : isWatching(slot) ? '빈자리 알림 그만 받기'
+                : slot.dataset.watching ? `${party.value}명 알림으로 바꾸기` : '빈자리 알림 받기';
+            return;
+        }
+        if (loginFirst) return void (submit.textContent = '로그인하고 예약하기');
         submit.disabled = current < lineOpensAt;
         submit.textContent = early ? '미리 줄 서기' : '결제하고 예약하기';
     }
@@ -63,10 +86,31 @@ function setUp() {
             const slot = slots.find(s => s.querySelector('input').value === String(fresh.id));
             if (!slot) continue;
             slot.dataset.remaining = fresh.remaining;
-            slot.querySelector('.slot-left').textContent = fresh.remaining === 0 ? '마감' : `${fresh.remaining}자리`;
         }
+        refresh();
+    }
+
+    function refresh() {
         refreshSlots();
         refreshTicket();
+        refreshButton();
+    }
+
+    async function toggleWatch(slot) {
+        const path = `/slots/${slot.querySelector('input').value}/vacancy-watch`;
+        const partySize = party.value; // 보내는 사이 인원을 바꿔도 신청한 인원으로 표시한다
+        saving = true;
+        await run(submit, error, async () => {
+            if (isWatching(slot)) {
+                await api('DELETE', path);
+                delete slot.dataset.watching;
+            } else {
+                await api('PUT', path, {partySize: Number(partySize)});
+                slot.dataset.watching = partySize;
+            }
+        });
+        saving = false;
+        refresh();
     }
 
     // 앞사람이 줄어들 때만 숫자가 한 칸 내려오듯 움직여, 줄이 움직인다는 것을 알 수 있게 한다
@@ -132,6 +176,7 @@ function setUp() {
             sessionStorage.setItem('choice', JSON.stringify({slotId: chosen.value, party: party.value}));
             return goToLogin();
         }
+        if (isFull(chosen.closest('.slot'))) return toggleWatch(chosen.closest('.slot'));
         error.hidden = true;
         const mine = attempt = {stopped: false};
         stop.hidden = false;
@@ -164,10 +209,7 @@ function setUp() {
         if (stop.hidden) event.preventDefault();
         else attempt.stopped = true;
     });
-    form.addEventListener('change', () => {
-        refreshSlots();
-        refreshTicket();
-    });
+    form.addEventListener('change', refresh);
     // 로그인하러 가기 전에 고른 시간과 인원을 되살린다
     const choice = JSON.parse(sessionStorage.getItem('choice'));
     sessionStorage.removeItem('choice');
@@ -176,9 +218,7 @@ function setUp() {
         party.value = choice.party;
         picked.checked = true;
     }
-    refreshSlots();
-    refreshTicket();
-    refreshButton();
+    refresh();
     setInterval(refreshButton, 1000);
     document.querySelector('.days [aria-current]')?.scrollIntoView({block: 'nearest', inline: 'center'});
 }

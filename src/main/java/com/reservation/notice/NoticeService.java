@@ -35,6 +35,7 @@ public class NoticeService {
 
     static final int MAX_ATTEMPTS = 6;
     static final int FIRST_RETRY_MINUTES = 5; // 실패할 때마다 두 배. 5, 10, 20, 40, 80분이라 메일 서버가 2시간쯤 멈춰도 보낸다
+    static final int VACANCY_MAIL_MINUTES = 10; // 이보다 늦은 빈자리 메일은 보내지 않는다. 자리가 이미 나갔을 때가 많다
     private static final Limit BATCH = Limit.of(20);
     private static final DateTimeFormatter VISIT_TIME = DateTimeFormatter.ofPattern("M월 d일 (E) HH:mm", Locale.KOREAN);
 
@@ -48,21 +49,30 @@ public class NoticeService {
 
     // 부르는 쪽의 트랜잭션에 참여한다. 예약 취소가 되돌려지면 알림도 남지 않는다. 같은 알림을 다시 넣으면 그대로 둔다
     public void add(Long reservationId, NoticeType type) {
+        add(reservationId, null, noticeRepository.findMemberId(reservationId), type);
+    }
+
+    // 예약이 없는 알림이라 DB가 중복을 막아 주지 않는다. 신청을 지운 쪽만 부른다 (VacancyWatchService)
+    public void addVacancy(Long memberId, Long slotId) {
+        add(null, slotId, memberId, NoticeType.VACANCY);
+    }
+
+    private void add(Long reservationId, Long slotId, Long memberId, NoticeType type) {
         NoticeStatus status = type.isMailed() ? NoticeStatus.PENDING : NoticeStatus.NO_MAIL;
-        noticeRepository.add(reservationId, type.name(), status.name(), LocalDateTime.now(clock));
-        events.publishEvent(new NoticesChanged(noticeRepository.findMemberId(reservationId)));
+        noticeRepository.add(reservationId, slotId, memberId, type.name(), status.name(), LocalDateTime.now(clock));
+        events.publishEvent(new NoticesChanged(memberId));
     }
 
     public Page<NoticeResponse> list(Long memberId, Pageable pageable) {
-        Page<Notice> notices = noticeRepository.findByReservationMemberId(memberId, pageable);
+        Page<Notice> notices = noticeRepository.findByMemberId(memberId, pageable);
         Map<Long, Long> refunds = refunds(notices.getContent());
         return notices.map(notice -> toResponse(notice, refunds));
     }
 
     public UnreadNotices unread(Long memberId) {
-        long count = noticeRepository.countByReservationMemberIdAndReadAtIsNull(memberId);
+        long count = noticeRepository.countByMemberIdAndReadAtIsNull(memberId);
         if (count == 0) return new UnreadNotices(0, null);
-        return new UnreadNotices(count, noticeRepository.findFirstByReservationMemberIdAndReadAtIsNullOrderByIdDesc(memberId)
+        return new UnreadNotices(count, noticeRepository.findFirstByMemberIdAndReadAtIsNullOrderByIdDesc(memberId)
                 .map(notice -> toResponse(notice, refunds(List.of(notice)))).orElse(null));
     }
 
@@ -73,8 +83,8 @@ public class NoticeService {
 
     private NoticeResponse toResponse(Notice notice, Map<Long, Long> refunds) {
         Reservation reservation = notice.getReservation();
-        return new NoticeResponse(notice.getId(), notice.getType(), headline(notice.getType(), reservation),
-                guide(notice.getType(), reservation, refunds.getOrDefault(reservation.getId(), 0L)),
+        long refund = reservation == null ? 0 : refunds.getOrDefault(reservation.getId(), 0L);
+        return new NoticeResponse(notice.getId(), notice.getType(), headline(notice), guide(notice, refund), link(notice),
                 notice.getReadAt() != null, notice.getCreatedAt());
     }
 
@@ -110,13 +120,15 @@ public class NoticeService {
     }
 
     private NoticeStatus send(Notice notice, LocalDateTime now) {
-        Reservation reservation = notice.getReservation();
-        if (notice.getType() == NoticeType.VISIT_REMINDER && (reservation.getStatus() != ReservationStatus.CONFIRMED
-                || !now.isBefore(reservation.getTimeSlot().startsAt()))) {
-            return NoticeStatus.SKIPPED;
-        }
+        boolean started = !now.isBefore(notice.slot().startsAt());
+        boolean outdated = switch (notice.getType()) {
+            case VISIT_REMINDER -> started || notice.getReservation().getStatus() != ReservationStatus.CONFIRMED;
+            case VACANCY -> started || now.isAfter(notice.getCreatedAt().plusMinutes(VACANCY_MAIL_MINUTES));
+            default -> false;
+        };
+        if (outdated) return NoticeStatus.SKIPPED;
         try {
-            mailSender.send(message(notice.getType(), reservation));
+            mailSender.send(message(notice));
             return NoticeStatus.SENT;
         } catch (RuntimeException e) {
             // 하나가 실패해도 나머지는 계속 보낸다
@@ -126,43 +138,52 @@ public class NoticeService {
         }
     }
 
-    private SimpleMailMessage message(NoticeType type, Reservation reservation) {
-        Store store = reservation.getTimeSlot().getStore();
-        String visitTime = reservation.getTimeSlot().startsAt().format(VISIT_TIME);
+    private SimpleMailMessage message(Notice notice) {
+        Reservation reservation = notice.getReservation();
+        Store store = notice.slot().getStore();
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
-        message.setTo(reservation.getMember().getEmail());
-        message.setSubject(headline(type, reservation));
+        message.setTo(notice.getMember().getEmail());
+        message.setSubject(headline(notice));
         message.setText("""
                 %s님, %s.
 
                 식당: %s
                 주소: %s
                 전화: %s
-                시간: %s
-                인원: %d명
+                시간: %s%s
 
                 %s
 
-                내 예약 보기: %s/reservations
-                """.formatted(reservation.getMember().getName(), type.getTitle(), store.getName(), store.getAddress(), store.getPhone(),
-                visitTime, reservation.getPartySize(), guide(type, reservation, 0), baseUrl));
+                %s: %s%s
+                """.formatted(notice.getMember().getName(), notice.getType().getTitle(), store.getName(), store.getAddress(), store.getPhone(),
+                notice.slot().startsAt().format(VISIT_TIME), reservation == null ? "" : "\n인원: %d명".formatted(reservation.getPartySize()),
+                guide(notice, 0), reservation == null ? "예약하기" : "내 예약 보기", baseUrl, link(notice)));
         return message;
     }
 
-    private String headline(NoticeType type, Reservation reservation) {
-        TimeSlot slot = reservation.getTimeSlot();
-        return "%s %s %s".formatted(slot.getStore().getName(), slot.startsAt().format(VISIT_TIME), type.getTitle());
+    private String headline(Notice notice) {
+        TimeSlot slot = notice.slot();
+        return "%s %s %s".formatted(slot.getStore().getName(), slot.startsAt().format(VISIT_TIME), notice.getType().getTitle());
     }
 
-    private String guide(NoticeType type, Reservation reservation, long refund) {
-        return switch (type) {
+    // 알림을 눌렀을 때 갈 곳. 빈자리는 빨리 잡아야 하므로 바로 예약 화면으로
+    private String link(Notice notice) {
+        TimeSlot slot = notice.slot();
+        return notice.getType() == NoticeType.VACANCY
+                ? "/stores/%d?date=%s".formatted(slot.getStore().getId(), slot.getSlotDate()) : "/reservations";
+    }
+
+    private String guide(Notice notice, long refund) {
+        Reservation reservation = notice.getReservation();
+        return switch (notice.getType()) {
             case VISIT_REMINDER -> """
                     못 오시게 되면 미리 취소해 주세요. 방문 24시간 전까지는 예약금을 모두, 그 뒤에는 절반을 돌려드려요.
                     취소하지 않고 오지 않으시면 예약금을 돌려드릴 수 없어요.""";
             case STORE_CANCELED -> "결제하신 예약금 %,d원은 모두 돌려드려요.".formatted(reservation.getDepositAmount());
             case CONFIRMED -> "예약금 %,d원을 결제했어요. 방문 24시간 전까지 취소하면 모두 돌려드려요.".formatted(reservation.getDepositAmount());
             case REFUNDED -> "%,d원을 결제하신 카카오페이로 돌려드렸어요.".formatted(refund);
+            case VACANCY -> "먼저 예약하는 분이 자리를 잡아요. 그사이 다시 마감됐다면 알림을 또 신청할 수 있어요.";
         };
     }
 }

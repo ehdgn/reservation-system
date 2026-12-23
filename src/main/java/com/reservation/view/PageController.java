@@ -24,6 +24,8 @@ import com.reservation.reservation.StoreReservationResponse;
 import com.reservation.slot.SlotService;
 import com.reservation.store.StoreResponse;
 import com.reservation.store.StoreService;
+import com.reservation.vacancy.VacancyWatchResponse;
+import com.reservation.vacancy.VacancyWatchService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -48,18 +50,20 @@ public class PageController {
     private final PaymentService paymentService;
     private final MemberService memberService;
     private final NoticeService noticeService;
+    private final VacancyWatchService vacancyWatchService;
     private final Clock clock;
     private final Duration passTtl;
 
     public PageController(StoreService storeService, SlotService slotService, ReservationService reservationService,
                           PaymentService paymentService, MemberService memberService, NoticeService noticeService,
-                          Clock clock, @Value("${queue.pass-ttl}") Duration passTtl) {
+                          VacancyWatchService vacancyWatchService, Clock clock, @Value("${queue.pass-ttl}") Duration passTtl) {
         this.storeService = storeService;
         this.slotService = slotService;
         this.reservationService = reservationService;
         this.paymentService = paymentService;
         this.memberService = memberService;
         this.noticeService = noticeService;
+        this.vacancyWatchService = vacancyWatchService;
         this.clock = clock;
         this.passTtl = passTtl;
     }
@@ -109,6 +113,9 @@ public class PageController {
         model.addAttribute("opensAtMillis", millis(opensAt));
         model.addAttribute("lineOpensAtMillis", millis(opensAt.minus(passTtl).plusSeconds(1)));
         model.addAttribute("serverNow", clock.millis());
+        // 슬롯 번호 → 빈자리 알림을 신청한 인원
+        model.addAttribute("watching", loginMember == null ? Map.of() : vacancyWatchService.mine(loginMember.getId()).stream()
+                .collect(Collectors.toMap(VacancyWatchResponse::slotId, VacancyWatchResponse::partySize)));
         addRestriction(loginMember, model);
         return "store";
     }
@@ -134,6 +141,7 @@ public class PageController {
     @GetMapping("/notices")
     public String notices(@AuthenticationPrincipal LoginMember loginMember, @RequestParam(defaultValue = "0") int page, Model model) {
         model.addAttribute("notices", noticeService.list(loginMember.getId(), latest(page)));
+        model.addAttribute("watches", vacancyWatchService.mine(loginMember.getId()));
         return "notices";
     }
 

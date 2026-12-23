@@ -22,6 +22,9 @@ public interface TimeSlotRepository extends JpaRepository<TimeSlot, Long> {
     @Query("select s.store.id from TimeSlot s where s.id = :id")
     Optional<Long> findStoreIdById(@Param("id") Long id);
 
+    @Query("select s from TimeSlot s join fetch s.store where s.id in :ids")
+    List<TimeSlot> findWithStoreByIdIn(@Param("ids") List<Long> ids);
+
     // 아래 둘은 uk_time_slots_store_date_time (store_id, slot_date, start_time) 인덱스를 탄다
     List<TimeSlot> findByStoreIdAndSlotDateOrderByStartTime(Long storeId, LocalDate slotDate);
 

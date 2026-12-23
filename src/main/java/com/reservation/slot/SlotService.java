@@ -98,6 +98,24 @@ public class SlotService {
         return new SlotResponse(slot.getId(), slot.getSlotDate(), slot.getStartTime(), capacity, (int) (capacity - used));
     }
 
+    // 슬롯 번호 → 지금 예약할 수 있는 자리 수. 꽉 찼거나, 쉬는 날이거나, 예약이 아직 열리지 않은 슬롯은 들어 있지 않다
+    @Transactional(readOnly = true)
+    public Map<Long, Integer> bookableSeats(List<Long> slotIds) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        Map<Long, Long> used = usedBySlot(slotIds, now);
+        return timeSlotRepository.findWithStoreByIdIn(slotIds).stream()
+                .filter(slot -> slot.getCapacity() > used.getOrDefault(slot.getId(), 0L))
+                .filter(slot -> now.isBefore(slot.startsAt()) && !slot.getStore().isClosedOn(slot.getSlotDate())
+                        && !now.isBefore(slot.getStore().bookingOpensAt(slot.getSlotDate())))
+                .collect(Collectors.toMap(TimeSlot::getId, slot -> slot.getCapacity() - used.getOrDefault(slot.getId(), 0L).intValue()));
+    }
+
+    // 슬롯마다 합계 쿼리를 따로 보내면 슬롯 수만큼 쿼리가 나간다(N+1). 한 번의 GROUP BY 쿼리로 모든 슬롯의 사용 인원을 가져온다
+    private Map<Long, Long> usedBySlot(List<Long> slotIds, LocalDateTime now) {
+        return reservationRepository.sumActivePartySizeBySlotIds(slotIds, now).stream()
+                .collect(Collectors.toMap(ReservationRepository.SlotUsage::getSlotId, ReservationRepository.SlotUsage::getUsed));
+    }
+
     @Transactional(readOnly = true)
     public List<SlotResponse> listByDate(Long storeId, LocalDate date) {
         if (!storeRepository.existsById(storeId)) {
@@ -108,11 +126,7 @@ public class SlotService {
             return List.of();
         }
 
-        // 슬롯마다 합계 쿼리를 따로 보내면 슬롯 수만큼 쿼리가 나간다(N+1). 한 번의 GROUP BY 쿼리로 모든 슬롯의 사용 인원을 가져온다
-        List<Long> slotIds = slots.stream().map(TimeSlot::getId).toList();
-        Map<Long, Long> usedBySlot = reservationRepository.sumActivePartySizeBySlotIds(slotIds, LocalDateTime.now(clock))
-                .stream()
-                .collect(Collectors.toMap(ReservationRepository.SlotUsage::getSlotId, ReservationRepository.SlotUsage::getUsed));
+        Map<Long, Long> usedBySlot = usedBySlot(slots.stream().map(TimeSlot::getId).toList(), LocalDateTime.now(clock));
 
         return slots.stream()
                 .map(slot -> {

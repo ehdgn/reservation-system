@@ -53,6 +53,7 @@ public abstract class ApiTestSupport {
         clock.reset();
         redisTemplate.delete("store:popular");
         jdbcTemplate.execute("DELETE FROM notices");
+        jdbcTemplate.execute("DELETE FROM vacancy_watches");
         jdbcTemplate.execute("DELETE FROM payments");
         jdbcTemplate.execute("DELETE FROM reservations");
         jdbcTemplate.execute("DELETE FROM time_slots");

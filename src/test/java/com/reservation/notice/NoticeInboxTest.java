@@ -155,8 +155,8 @@ class NoticeInboxTest extends ApiTestSupport {
     void notice_made_by_another_server_arrives_through_redis() throws Exception {
         MvcResult stream = connect(customer);
         jdbcTemplate.update("""
-                INSERT INTO notices (reservation_id, type, status, attempts, next_attempt_at, created_at, updated_at)
-                VALUES (?, 'CONFIRMED', 'NO_MAIL', 0, ?, ?, ?)""", booking(customerId, 0), NOW, NOW, NOW);
+                INSERT INTO notices (reservation_id, member_id, type, status, attempts, next_attempt_at, created_at, updated_at)
+                VALUES (?, ?, 'CONFIRMED', 'NO_MAIL', 0, ?, ?, ?)""", booking(customerId, 0), customerId, NOW, NOW, NOW);
         redisTemplate.convertAndSend(NoticeStream.CHANNEL, String.valueOf(customerId));
         waitFor(stream, "\"count\":1");
     }

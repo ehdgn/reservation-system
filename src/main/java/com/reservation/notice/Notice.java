@@ -3,7 +3,9 @@ package com.reservation.notice;
 import java.time.LocalDateTime;
 
 import com.reservation.global.entity.BaseTimeEntity;
+import com.reservation.member.Member;
 import com.reservation.reservation.Reservation;
+import com.reservation.slot.TimeSlot;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -32,9 +34,19 @@ public class Notice extends BaseTimeEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    // 예약에 대한 알림이면 reservation, 빈자리 알림이면 timeSlot. 둘 중 하나만 있다 (ck_notices_target)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reservation_id")
     private Reservation reservation;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "time_slot_id")
+    private TimeSlot timeSlot;
+
+    // 받는 사람. 예약에서도 알 수 있지만 따로 둔다 (이유는 V9__vacancy_watches.sql)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "member_id")
+    private Member member;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
@@ -54,4 +66,8 @@ public class Notice extends BaseTimeEntity {
 
     @Column(nullable = false)
     private LocalDateTime nextAttemptAt;
+
+    public TimeSlot slot() {
+        return reservation == null ? timeSlot : reservation.getTimeSlot();
+    }
 }

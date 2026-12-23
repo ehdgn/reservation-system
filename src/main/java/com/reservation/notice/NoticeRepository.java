@@ -22,32 +22,31 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
     @Transactional
     @Modifying
     @Query(nativeQuery = true, value = """
-            INSERT INTO notices (reservation_id, type, status, attempts, next_attempt_at, created_at, updated_at)
-            VALUES (:reservationId, :type, :status, 0, :now, :now, :now)
+            INSERT INTO notices (reservation_id, time_slot_id, member_id, type, status, attempts, next_attempt_at, created_at, updated_at)
+            VALUES (:reservationId, :slotId, :memberId, :type, :status, 0, :now, :now, :now)
             ON DUPLICATE KEY UPDATE id = id
             """)
-    void add(@Param("reservationId") Long reservationId, @Param("type") String type, @Param("status") String status,
-             @Param("now") LocalDateTime now);
+    void add(@Param("reservationId") Long reservationId, @Param("slotId") Long slotId, @Param("memberId") Long memberId,
+             @Param("type") String type, @Param("status") String status, @Param("now") LocalDateTime now);
 
     @Query("select r.member.id from Reservation r where r.id = :reservationId")
     Long findMemberId(@Param("reservationId") Long reservationId);
 
     // 알림 문장에 가게와 시간이 들어가 같이 가져온다 (알림마다 따로 조회하는 N+1 방지)
-    @EntityGraph(attributePaths = {"reservation", "reservation.timeSlot", "reservation.timeSlot.store"})
-    Page<Notice> findByReservationMemberId(Long memberId, Pageable pageable);
+    @EntityGraph(attributePaths = {"reservation.timeSlot.store", "timeSlot.store"})
+    Page<Notice> findByMemberId(Long memberId, Pageable pageable);
 
-    @EntityGraph(attributePaths = {"reservation", "reservation.timeSlot", "reservation.timeSlot.store"})
-    Optional<Notice> findFirstByReservationMemberIdAndReadAtIsNullOrderByIdDesc(Long memberId);
+    @EntityGraph(attributePaths = {"reservation.timeSlot.store", "timeSlot.store"})
+    Optional<Notice> findFirstByMemberIdAndReadAtIsNullOrderByIdDesc(Long memberId);
 
-    long countByReservationMemberIdAndReadAtIsNull(Long memberId);
+    long countByMemberIdAndReadAtIsNull(Long memberId);
 
     // 남의 알림 번호를 넣어도 자기 것만 바뀐다
     @Transactional
     @Modifying
     @Query("""
             update Notice n set n.readAt = :now
-            where n.id <= :upTo and n.readAt is null
-              and n.reservation.id in (select r.id from Reservation r where r.member.id = :memberId)
+            where n.member.id = :memberId and n.id <= :upTo and n.readAt is null
             """)
     int markRead(@Param("memberId") Long memberId, @Param("upTo") Long upTo, @Param("now") LocalDateTime now);
 
@@ -64,7 +63,9 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
     // 메일을 쓰는 데 필요한 정보를 한 번에 읽는다 (N+1 방지). idx_notices_status_next를 탄다
     @Query("""
             select n from Notice n
-            join fetch n.reservation r join fetch r.member join fetch r.timeSlot s join fetch s.store
+            join fetch n.member
+            left join fetch n.reservation r left join fetch r.timeSlot rs left join fetch rs.store
+            left join fetch n.timeSlot s left join fetch s.store
             where n.status = com.reservation.notice.NoticeStatus.PENDING and n.nextAttemptAt <= :now
             order by n.nextAttemptAt
             """)

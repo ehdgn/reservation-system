@@ -14,6 +14,11 @@ erDiagram
     store ||--o{ time_slot : "가진다"
     time_slot ||--o{ reservation : "배정"
     reservation ||--o{ payment : "결제 시도"
+    member ||--o{ notice : "받는다"
+    reservation ||--o{ notice : "예약 알림"
+    time_slot ||--o{ notice : "빈자리 알림"
+    member ||--o{ vacancy_watch : "신청"
+    time_slot ||--o{ vacancy_watch : "기다림"
 
     member {
         bigint id PK
@@ -190,14 +195,28 @@ HAVING SUM(r.party_size) > s.capacity;
 | 컬럼 | 타입 | 제약 | 설명 |
 |---|---|---|---|
 | id | BIGINT | PK | |
-| reservation_id | BIGINT | NOT NULL, FK → reservation | |
-| type | VARCHAR(20) | NOT NULL | `VISIT_REMINDER`(방문 전날), `STORE_CANCELED`(가게 취소), `CONFIRMED`(확정), `REFUNDED`(환불 완료) |
+| reservation_id | BIGINT | NULL, FK → reservation | 예약에 대한 알림일 때. `time_slot_id`와 둘 중 하나만 있음 (CHECK) |
+| time_slot_id | BIGINT | NULL, FK → time_slot | 빈자리 알림일 때 (V9) |
+| member_id | BIGINT | NOT NULL, FK → member | 받는 사람 (V9). 예약에서도 알 수 있는 값이라 **반정규화**. 이유는 아래 |
+| type | VARCHAR(20) | NOT NULL | `VISIT_REMINDER`(방문 전날), `STORE_CANCELED`(가게 취소), `CONFIRMED`(확정), `REFUNDED`(환불 완료), `VACANCY`(빈자리) |
 | read_at | DATETIME(6) | NULL | 알림함에서 읽은 시각. NULL이면 읽지 않음 (V8) |
 | status | VARCHAR(20) | NOT NULL | 메일을 보내는 상태. `PENDING`, `SENT`, `SKIPPED`, `FAILED`, `NO_MAIL`(알림함에만 남김) |
 | attempts | INT | NOT NULL | 보내 본 횟수 |
 | next_attempt_at | DATETIME(6) | NOT NULL | 다음에 보낼 시각. 보내기 전에 먼저 미뤄 두어 서버 두 대가 같은 메일을 보내지 않게 함 |
 
-- 손님의 알림함이면서, 보낼 메일의 할 일 목록이에요 (V5, V8). 누구의 알림인지는 예약에서 찾아요. 받는 주소와 내용은 저장하지 않고 보낼 때 예약에서 읽어요 (정규화).
+- 손님의 알림함이면서, 보낼 메일의 할 일 목록이에요 (V5, V8). 받는 주소와 내용은 저장하지 않고 보낼 때 읽어요 (정규화).
+- `member_id`를 따로 두는 이유: 빈자리 알림에는 예약이 없어서, 없애면 예약과 신청 두 표를 거쳐 받는 사람을 찾아야 해요. 알림 25만 건에서 안 읽은 개수를 세는 데 약 130ms가 걸렸고, 이 칸으로 찾으면 0.03ms예요. 화면을 열 때마다 하는 조회예요. 예약의 주인은 바뀌지 않아 두 값이 어긋나지 않아요.
+
+### vacancy_watch
+| 컬럼 | 타입 | 제약 | 설명 |
+|---|---|---|---|
+| id | BIGINT | PK | |
+| time_slot_id | BIGINT | NOT NULL, FK → time_slot | |
+| member_id | BIGINT | NOT NULL, FK → member | |
+| party_size | INT | NOT NULL | 이만큼 자리가 나면 알림 |
+
+- 마감된 시간대의 빈자리 알림 신청이에요 (V9). 기다리는 동안만 있고, 알림을 보내면 지워요. 지난 날짜의 신청은 매일 0시 10분에 지워요.
+- 신청한 뒤 그 시간을 예약한 손님에게는 보내지 않아요. 예약할 때 신청을 지우지 않고 찾을 때 걸러서, 가장 몰리는 예약 트랜잭션에 쿼리를 더하지 않아요.
 
 ## 인덱스
 
@@ -214,6 +233,9 @@ MySQL InnoDB는 외래키 컬럼에 인덱스를 자동으로 만들어요. 아�
 | payment | (status, updated_at) | 결제 뒤처리 작업이 10초마다 환불 대기·멈춘 결제를 찾음. 결제 대부분은 `APPROVED`라 전체를 훑지 않게 함 |
 | notice | UNIQUE(reservation_id, type) | 같은 알림을 두 번 만들지 않음. `reservation_id` 외래키 인덱스 역할도 함 |
 | notice | (status, next_attempt_at) | 보내기 작업이 10초마다 보낼 메일을 찾음. 대부분은 `SENT`라 전체를 훑지 않게 함 |
+| notice | (member_id) | 화면을 열 때마다 안 읽은 알림을 찾음. 외래키 인덱스 |
+| vacancy_watch | UNIQUE(time_slot_id, member_id) | 같은 시간대에 한 번만 신청. 시간대별 신청 찾기와 `time_slot_id` 외래키 인덱스 역할도 함. 시간대를 앞에 둔 것은 잠그는 순서를 예약(시간대 → 회원)과 맞춰 데드락을 막으려는 것 |
+| vacancy_watch | (member_id) | 내 신청 목록. 외래키 인덱스 |
 
 **추가하지 않은 것**
 - `time_slot(slot_date)`: 리마인드 메일 스케줄러가 "내일 슬롯"을 찾을 때 쓰지만 추가하지 않아요. 예약 20만 건, 슬롯 10만 건에서 재보니 75ms이고 하루 11번만 실행해요 (2026-12-23).

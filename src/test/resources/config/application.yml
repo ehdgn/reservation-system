@@ -6,3 +6,5 @@ schedule:
   visit-reminders: "-"
   send-notices: "-"
   notice-heartbeat: "-"
+  vacancies: "-"
+  clean-vacancies: "-"

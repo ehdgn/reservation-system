@@ -41,7 +41,7 @@
         <fieldset>
             <legend>시간</legend>
             <div class="slots">
-                <label th:each="slot : ${slots}" class="slot" th:data-remaining="${slot.remaining}">
+                <label th:each="slot : ${slots}" class="slot" th:data-remaining="${slot.remaining}" th:data-watching="${watching[slot.id]}">
                     <input type="radio" name="slotId" th:value="${slot.id}" required>
                     <span class="slot-body">
                         <strong th:text="${slot.startTime}">18:00</strong>
@@ -72,6 +72,8 @@
         <dt>예약 열림</dt>
         <dd>방문 <span th:text="${store.bookingOpenDaysBefore} == 0 ? '당일' : |${store.bookingOpenDaysBefore}일 전|">14일 전</span>
             <span th:text="${store.bookingOpenTime}">10:00</span></dd>
+        <dt>빈자리</dt>
+        <dd>마감된 시간을 고르면 빈자리 알림을 신청할 수 있습니다. 자리가 나면 신청한 분 모두에게 알리고, 먼저 예약하는 분이 자리를 잡습니다.</dd>
         <dt>예약금</dt>
         <dd>1인당 <span th:text="${#numbers.formatInteger(store.depositPerPerson, 1, 'COMMA')}">5,000</span>원. 결제하지 않은 예약은 한 번에 하나만 맡아 둘 수 있습니다.</dd>
         <dt>취소</dt>

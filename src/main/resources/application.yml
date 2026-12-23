@@ -33,7 +33,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 6 # 기본 1. 메일 서버가 느려도 예약 만료와 환불이 기다리지 않게 @Scheduled 작업 수만큼 둔다
+        size: 8 # 기본 1. 메일 서버가 느려도 예약 만료와 환불이 기다리지 않게 @Scheduled 작업 수만큼 둔다
 
 app:
   base-url: ${APP_BASE_URL:http://localhost:8080} # 손님이 접속하는 주소. 결제 후 돌아올 곳과 메일 속 링크에 쓴다
@@ -63,6 +63,8 @@ schedule:
   finish-payments: "*/10 * * * * *" # 10초마다
   visit-reminders: "0 0 10-20 * * *" # 10시부터 20시까지 매시간 (NoticeService)
   send-notices: "*/10 * * * * *"
+  vacancies: "*/5 * * * * *"         # 빈자리 알림 (VacancyWatchService)
+  clean-vacancies: "0 10 0 * * *"    # 매일 0시 10분
   notice-heartbeat: "*/30 * * * * *" # 열려 있는 알림 연결이 살아 있는지 확인 (NoticeStream)
 
 management:
