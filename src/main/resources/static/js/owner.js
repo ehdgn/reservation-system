@@ -1,4 +1,4 @@
-// 사장님: 가게 등록, 시간대 만들기, 정원 바꾸기, 방문·노쇼 처리
+// 사장님: 가게 등록, 시간대 만들기, 정원 바꾸기, 쉬는 날, 방문·노쇼 처리
 import {api, confirmDialog, onSubmit, run, values} from './app.js';
 
 onSubmit(document.getElementById('store-form'), async form => {
@@ -24,6 +24,16 @@ if (page) {
         }['undo' in button.dataset ? 'UNDO' : status];
         if (!await confirmDialog(message, action)) return;
         if (await run(button, error, () => api('PATCH', `/reservations/${reservationId}`, {status}))) location.reload();
+    });
+
+    page.querySelector('[data-holiday]')?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        const {method, date, day, teams} = button.dataset;
+        const [message, action] = method === 'PUT'
+            ? [`${day}을 쉬는 날로 할까요? 새 예약을 받지 않습니다.${teams > 0 ? ` 이미 받은 예약 ${teams}팀은 그대로 남으니 필요하면 직접 취소해 주세요.` : ''}`, '이 날 쉬기']
+            : [`${day}에 다시 예약을 받을까요?`, '다시 예약받기'];
+        if (!await confirmDialog(message, action)) return;
+        if (await run(button, error, () => api(method, `/stores/${storeId}/holidays/${date}`))) location.reload();
     });
 
     page.querySelectorAll('.capacity-form').forEach(form => form.addEventListener('submit', async event => {

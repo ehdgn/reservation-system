@@ -23,7 +23,8 @@ public record StoreResponse(
         int depositPerPerson,
         int bookingOpenDaysBefore,
         LocalTime bookingOpenTime,
-        List<DayOfWeek> closedDays
+        List<DayOfWeek> closedDays,
+        List<LocalDate> holidays
 ) {
 
     // owner는 지연 로딩이지만 getId()는 프록시에 이미 있는 값이라 추가 쿼리가 나가지 않는다
@@ -32,7 +33,7 @@ public record StoreResponse(
                 store.getPhone(), store.getOpenTime(), store.getCloseTime(), store.getSlotIntervalMinutes(),
                 store.getDefaultCapacity(), store.getMaxPartySize(), store.getDepositPerPerson(),
                 store.getBookingOpenDaysBefore(), store.getBookingOpenTime(),
-                store.getClosedDays().stream().sorted().toList());
+                store.getClosedDays().stream().sorted().toList(), store.getHolidays().stream().sorted().toList());
     }
 
     // 영업 종료 시각이 되는 순간부터는 닫힌 것으로 본다
@@ -42,7 +43,7 @@ public record StoreResponse(
     }
 
     public boolean isClosedOn(LocalDate date) {
-        return closedDays.contains(date.getDayOfWeek());
+        return closedDays.contains(date.getDayOfWeek()) || holidays.contains(date);
     }
 
     // 닫혀 있을 때 언제 여는지. 예: "준비 중, 11:00 오픈", "오늘 휴무, 수요일 11:00 오픈"
@@ -51,6 +52,7 @@ public record StoreResponse(
         LocalDate day = now.toLocalTime().isBefore(openTime) ? today : today.plusDays(1);
         while (isClosedOn(day)) day = day.plusDays(1); // 매일 쉬는 가게는 만들 수 없어 반드시 끝난다
         String when = day.equals(today) ? "" : day.equals(today.plusDays(1)) ? "내일 "
+                : !day.isBefore(today.plusDays(7)) ? day.getMonthValue() + "월 " + day.getDayOfMonth() + "일 " // 요일만 쓰면 이번 주로 오해한다
                 : day.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN) + " ";
         return (isClosedOn(today) ? "오늘 휴무, " : "준비 중, ") + when + openTime + " 오픈";
     }

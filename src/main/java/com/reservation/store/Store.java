@@ -91,6 +91,13 @@ public class Store extends BaseTimeEntity {
     @BatchSize(size = 50)
     private Set<DayOfWeek> closedDays = new HashSet<>();
 
+    // 쉬기로 한 날짜. 추가와 삭제는 StoreRepository의 쿼리로 한다 (같은 날짜를 동시에 두 번 넣어도 오류가 나지 않게)
+    @ElementCollection
+    @CollectionTable(name = "store_holidays", joinColumns = @JoinColumn(name = "store_id"))
+    @Column(name = "holiday_date", nullable = false)
+    @BatchSize(size = 50)
+    private Set<LocalDate> holidays = new HashSet<>();
+
     @Builder
     private Store(
             Member owner,
@@ -142,7 +149,7 @@ public class Store extends BaseTimeEntity {
     }
 
     public boolean isClosedOn(LocalDate date) {
-        return closedDays.contains(date.getDayOfWeek());
+        return closedDays.contains(date.getDayOfWeek()) || holidays.contains(date);
     }
 
     public void changeInfo(String name, String address, String phone) {

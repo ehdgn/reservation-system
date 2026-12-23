@@ -2,9 +2,11 @@ package com.reservation.store;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -159,6 +161,45 @@ class StoreSlotApiTest extends ApiTestSupport {
         changeClosedDays(owner, storeId, "\"SUNDAY\"").andExpect(jsonPath("$.closedDays.length()").value(1))
                 .andExpect(jsonPath("$.closedDays[0]").value("SUNDAY"));
         changeClosedDays(owner, storeId, "").andExpect(jsonPath("$.closedDays").isEmpty());
+    }
+
+    @Test
+    void owner_can_close_and_reopen_a_single_date() throws Exception {
+        LocalDate day = LocalDate.of(2027, 3, 8);
+        clock.setNow(day.minusDays(7).atTime(12, 0));
+        Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
+        Cookie customer = signUpAndLogin("customer@test.com", Role.CUSTOMER);
+        long storeId = createStore(owner);
+        createSlots(owner, storeId, day, day).andExpect(status().isCreated());
+
+        holiday(put(holidayUrl(storeId, day)), signUpAndLogin("other@test.com", Role.OWNER)).andExpect(status().isForbidden());
+        holiday(put(holidayUrl(storeId, day)), customer).andExpect(status().isForbidden());
+        holiday(put(holidayUrl(storeId, day.minusDays(8))), owner).andExpect(status().isBadRequest());
+        holiday(put("/api/v1/stores/" + storeId + "/holidays/tomorrow"), owner).andExpect(status().isBadRequest());
+        holiday(put(holidayUrl(storeId, day)), owner).andExpect(status().isNoContent());
+        holiday(put(holidayUrl(storeId, day)), owner).andExpect(status().isNoContent()); // 두 번 눌러도 같은 결과
+
+        mockMvc.perform(get("/api/v1/stores/" + storeId)).andExpect(jsonPath("$.holidays.length()").value(1))
+                .andExpect(jsonPath("$.holidays[0]").value("2027-03-08"));
+        joinQueue(customer, storeId);
+        book(customer, slotId(storeId, day, 0)).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("STORE_CLOSED"));
+
+        holiday(delete(holidayUrl(storeId, day)), signUpAndLogin("other2@test.com", Role.OWNER)).andExpect(status().isForbidden());
+        holiday(delete(holidayUrl(storeId, day)), owner).andExpect(status().isNoContent());
+        book(customer, slotId(storeId, day, 0)).andExpect(status().isCreated());
+    }
+
+    private String holidayUrl(long storeId, LocalDate date) {
+        return "/api/v1/stores/" + storeId + "/holidays/" + date;
+    }
+
+    private ResultActions holiday(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, Cookie who) throws Exception {
+        return mockMvc.perform(request.cookie(who).with(csrf()));
+    }
+
+    private ResultActions book(Cookie who, long slotId) throws Exception {
+        return mockMvc.perform(post("/api/v1/reservations").cookie(who).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"slotId\":%d,\"partySize\":2}".formatted(slotId)));
     }
 
     @Test

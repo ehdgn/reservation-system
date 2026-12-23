@@ -2,6 +2,7 @@ package com.reservation.store;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Arrays;
@@ -68,14 +69,36 @@ public class StoreService {
 
     @Transactional
     public StoreResponse update(Long ownerId, Long storeId, UpdateStoreRequest request) {
+        Store store = getOwned(ownerId, storeId);
+        store.changeInfo(request.name(), request.address(), request.phone());
+        if (request.closedDays() != null) store.changeClosedDays(request.closedDays());
+        return StoreResponse.from(store);
+    }
+
+    // 이미 받은 예약은 건드리지 않는다 (Store.changeClosedDays와 같은 이유)
+    @Transactional
+    public void addHoliday(Long ownerId, Long storeId, LocalDate date) {
+        getOwned(ownerId, storeId);
+        LocalDate today = LocalDate.now(clock);
+        if (date.isBefore(today) || date.isAfter(today.plusYears(1))) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "쉬는 날은 오늘부터 1년 안에서 고를 수 있습니다");
+        }
+        storeRepository.addHoliday(storeId, date);
+    }
+
+    @Transactional
+    public void removeHoliday(Long ownerId, Long storeId, LocalDate date) {
+        getOwned(ownerId, storeId);
+        storeRepository.removeHoliday(storeId, date);
+    }
+
+    private Store getOwned(Long ownerId, Long storeId) {
         Store store = storeRepository.findById(storeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "가게 " + storeId));
         if (!store.getOwner().getId().equals(ownerId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "가게 " + storeId + "의 사장님이 아닙니다");
         }
-        store.changeInfo(request.name(), request.address(), request.phone());
-        if (request.closedDays() != null) store.changeClosedDays(request.closedDays());
-        return StoreResponse.from(store);
+        return store;
     }
 
     // 응답 DTO로 바꾸는 일까지 트랜잭션 안에서 끝낸다 (open-in-view를 꺼서 트랜잭션 밖에서는 지연 로딩이 안 됨)

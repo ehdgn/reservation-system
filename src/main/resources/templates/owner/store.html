@@ -16,7 +16,12 @@
     <p class="day-summary" th:unless="${slots.empty}" th:text="${teams == 0} ? '확정된 예약이 없습니다.' : |손님 ${teams}팀, 모두 ${guests}명|">손님 2팀, 모두 4명</p>
     <p class="form-error" role="alert" hidden></p>
 
-    <p th:if="${store.isClosedOn(date)}" class="notice">매주 쉬는 요일입니다. 새 예약은 받지 않습니다. 이미 받은 예약은 그대로 남아 있으니 필요하면 직접 취소해 주세요.</p>
+    <div th:if="${!store.closedDays.contains(date.dayOfWeek) and !date.isBefore(today)}" class="holiday" th:with="off=${store.holidays.contains(date)}">
+        <p th:if="${off}" class="notice">쉬기로 한 날입니다. 새 예약은 받지 않습니다. 이미 받은 예약은 그대로 남아 있으니 필요하면 직접 취소해 주세요.</p>
+        <button type="button" class="btn btn-outline-primary btn-sm" data-holiday th:data-method="${off} ? 'DELETE' : 'PUT'" th:data-date="${date}"
+                th:data-day="${#temporals.format(date, 'M월 d일 (E)')}" th:data-teams="${teams}" th:text="${off} ? '다시 예약받기' : '이 날 쉬기'">이 날 쉬기</button>
+    </div>
+    <p th:if="${store.closedDays.contains(date.dayOfWeek)}" class="notice">매주 쉬는 요일입니다. 새 예약은 받지 않습니다. 이미 받은 예약은 그대로 남아 있으니 필요하면 직접 취소해 주세요.</p>
     <p th:if="${slots.empty and !store.isClosedOn(date)}" class="empty">이 날짜에는 예약받을 시간대가 없습니다. 아래에서 시간대를 만들어 주세요.</p>
     <section th:each="slot : ${slots}" class="owner-slot" th:classappend="${reservationsBySlot.containsKey(slot.id)} ? '' : 'owner-slot-empty'" th:data-slot-id="${slot.id}">
         <header>
@@ -59,7 +64,7 @@
     </section>
 
     <h2>시간대 만들기</h2>
-    <p>영업 시간에 맞춰 날짜마다 예약받을 시간대를 만듭니다. 이미 있는 시간대는 그대로 두고, 쉬는 요일은 건너뜁니다. 한 번에 31일까지 만들 수 있습니다.</p>
+    <p>영업 시간에 맞춰 날짜마다 예약받을 시간대를 만듭니다. 이미 있는 시간대는 그대로 두고, 쉬는 날은 건너뜁니다. 한 번에 31일까지 만들 수 있습니다.</p>
     <form id="slots-form" class="date-range">
         <div>
             <label class="form-label" for="from">시작</label>
@@ -90,7 +95,9 @@
         </div>
         <div class="col-12">
             <fieldset th:replace="~{fragments :: closed-days(${store.closedDays})}"></fieldset>
-            <div class="form-text">쉬는 요일에는 새 예약을 받지 않습니다. 이미 받은 예약은 그대로 남습니다.</div>
+            <div class="form-text">쉬는 요일에는 새 예약을 받지 않습니다. 이미 받은 예약은 그대로 남습니다. 명절처럼 하루만 쉬려면 위에서 날짜를 골라 "이 날 쉬기"를 누르세요.</div>
+            <p class="holiday-list" th:if="${!store.holidays.empty and !store.holidays.getLast().isBefore(today)}">쉬기로 한 날:
+                <a th:each="day : ${store.holidays}" th:unless="${day.isBefore(today)}" th:href="@{/owner/stores/{id}(id=${store.id},date=${day})}" th:text="${#temporals.format(day, 'M월 d일 (E)')}">12월 25일 (금)</a></p>
         </div>
         <div class="col-12">
             <p class="form-error" role="alert" hidden></p>

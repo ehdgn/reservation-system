@@ -35,6 +35,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/stores", "/api/v1/stores/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/stores", "/api/v1/stores/*/slots").hasRole("OWNER")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/stores/*", "/api/v1/stores/*/slots/*").hasRole("OWNER")
+                        .requestMatchers("/api/v1/stores/*/holidays/*").hasRole("OWNER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/reservations", "/api/v1/stores/*/queue-tickets").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/reservations/*/payment").hasRole("CUSTOMER")
                         // 카카오페이에서 돌아오는 주소와 결과 화면. 로그인을 요구하지 않는 이유는 PaymentController 주석에

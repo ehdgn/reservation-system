@@ -120,6 +120,16 @@ class PageTest extends ApiTestSupport {
                 .andExpect(content().string(allOf(containsString("매주 쉬는 요일입니다"), containsString("data-reservation-id=\"" + reservationId + "\""))));
     }
 
+    // 하루만 쉬는 날도 손님에게 똑같이 보이고, 7일이 넘으면 요일 대신 날짜로 알려준다
+    @Test
+    void a_single_holiday_is_shown() throws Exception {
+        for (int i = 0; i < 8; i++) jdbcTemplate.update("INSERT INTO store_holidays VALUES (?, ?)", storeId, NOW.toLocalDate().plusDays(i));
+        mockMvc.perform(get("/stores")).andExpect(content().string(containsString("오늘 휴무, " + NOW.plusDays(8).getMonthValue() + "월 " + NOW.plusDays(8).getDayOfMonth() + "일 11:00 오픈")));
+        mockMvc.perform(get("/stores/" + storeId)).andExpect(content().string(containsString("가게가 쉬는 날입니다")));
+        mockMvc.perform(get("/owner/stores/" + storeId).cookie(owner)).andExpect(status().isOk())
+                .andExpect(content().string(allOf(containsString("쉬기로 한 날입니다"), containsString("다시 예약받기"), containsString("쉬기로 한 날:"))));
+    }
+
     @Test
     void started_times_are_not_offered() throws Exception {
         clock.setNow(DAY.atTime(18, 0));
