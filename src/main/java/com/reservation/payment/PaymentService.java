@@ -10,6 +10,8 @@ import java.util.stream.Collectors;
 
 import com.reservation.global.error.BusinessException;
 import com.reservation.global.error.ErrorCode;
+import com.reservation.notice.NoticeService;
+import com.reservation.notice.NoticeType;
 import com.reservation.reservation.Reservation;
 import com.reservation.reservation.ReservationService;
 import com.reservation.reservation.ReservationStatus;
@@ -36,6 +38,7 @@ public class PaymentService {
     private final PaymentClient paymentClient;
     private final PaymentRepository paymentRepository;
     private final ReservationService reservationService;
+    private final NoticeService noticeService;
     private final Clock clock;
 
     public PaymentReadyResponse prepare(Long memberId, Long reservationId) {
@@ -147,6 +150,9 @@ public class PaymentService {
             }
             throw e;
         }
+        // 알림을 먼저 적는다. 반대로 하면 그 사이 서버가 꺼졌을 때 환불은 끝난 일이 되어 알림을 영영 잊는다.
+        // 이 순서면 다시 시도할 때 한 번 더 넣는데, 같은 알림은 한 건만 남는다
+        noticeService.add(payment.getReservation().getId(), NoticeType.REFUNDED);
         PaymentStatus done = payment.getRefundAmount() == payment.getAmount()
                 ? PaymentStatus.CANCELED : PaymentStatus.PARTIAL_CANCELED;
         paymentRepository.markRefunded(payment.getId(), done, now());

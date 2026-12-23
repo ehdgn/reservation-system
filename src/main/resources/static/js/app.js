@@ -175,6 +175,50 @@ for (const link of document.querySelectorAll('.site-links a')) {
     if ((location.pathname + '/').startsWith(link.pathname + '/')) link.setAttribute('aria-current', 'page');
 }
 document.querySelectorAll('[data-keep-next]').forEach(link => link.href += location.search);
+
+// 새 알림을 바로 받는다 (SSE). 연결하면 서버가 먼저 지금 상태를 보내므로, 끊긴 사이에 온 알림도 놓치지 않는다
+const bell = document.getElementById('bell');
+let noticeStream;
+
+function connectNotices() {
+    // 보고 있는 탭만 연결한다. 브라우저는 한 사이트에 6개까지만 연결하므로 탭을 많이 열면 다른 요청이 막힌다
+    if (document.hidden) {
+        noticeStream?.close();
+        noticeStream = null;
+    } else if (!noticeStream) {
+        noticeStream = new EventSource('/api/v1/notices/stream');
+        noticeStream.addEventListener('unread', event => showUnread(JSON.parse(event.data)));
+    }
+}
+
+function showUnread({count, latest}) {
+    const badge = bell.querySelector('.bell-count');
+    badge.hidden = count === 0;
+    badge.textContent = count > 99 ? '99+' : count;
+    bell.setAttribute('aria-label', count ? `알림, 읽지 않은 것 ${count}개` : '알림');
+
+    const box = document.getElementById('new-notice');
+    if (!latest) return box.replaceChildren();
+    // 화면을 옮길 때마다 같은 알림이 다시 뜨지 않게 마지막으로 띄운 번호를 기억한다
+    if (latest.id <= Number(localStorage.getItem('lastNotice'))) return;
+    localStorage.setItem('lastNotice', latest.id);
+    // 알림함에서는 목록에, 결제 결과 화면에서는 본문에 같은 내용이 이미 있다
+    if (document.querySelector(`#notice-list[data-latest="${latest.id}"]`) || location.pathname.startsWith('/payments/')) return;
+    const link = document.createElement('a');
+    link.href = '/notices';
+    link.textContent = latest.title;
+    const close = button('닫기', 'link-button');
+    close.onclick = () => box.replaceChildren();
+    box.replaceChildren(link, close);
+}
+
+if (bell) {
+    connectNotices();
+    document.addEventListener('visibilitychange', connectNotices);
+    const latest = document.querySelector('#notice-list:has(.unread)')?.dataset.latest;
+    if (latest) api('PATCH', '/notices', {readUpTo: Number(latest)}).catch(console.error); // 실패하면 다음에 열 때 다시 읽음으로 바뀐다
+}
+
 document.getElementById('logout')?.addEventListener('click', async () => {
     try {
         await api('DELETE', '/sessions/current');

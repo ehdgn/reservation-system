@@ -4,15 +4,23 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
 
+import com.reservation.payment.PaymentRepository;
 import com.reservation.reservation.Reservation;
 import com.reservation.reservation.ReservationStatus;
+import com.reservation.slot.TimeSlot;
 import com.reservation.store.Store;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -31,19 +39,61 @@ public class NoticeService {
     private static final DateTimeFormatter VISIT_TIME = DateTimeFormatter.ofPattern("M월 d일 (E) HH:mm", Locale.KOREAN);
 
     private final NoticeRepository noticeRepository;
+    private final PaymentRepository paymentRepository;
     private final MailSender mailSender;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
     @Value("${app.base-url}") private String baseUrl;
     @Value("${notice.from}") private String from;
+
+    // 부르는 쪽의 트랜잭션에 참여한다. 예약 취소가 되돌려지면 알림도 남지 않는다. 같은 알림을 다시 넣으면 그대로 둔다
+    public void add(Long reservationId, NoticeType type) {
+        NoticeStatus status = type.isMailed() ? NoticeStatus.PENDING : NoticeStatus.NO_MAIL;
+        noticeRepository.add(reservationId, type.name(), status.name(), LocalDateTime.now(clock));
+        events.publishEvent(new NoticesChanged(noticeRepository.findMemberId(reservationId)));
+    }
+
+    public Page<NoticeResponse> list(Long memberId, Pageable pageable) {
+        Page<Notice> notices = noticeRepository.findByReservationMemberId(memberId, pageable);
+        Map<Long, Long> refunds = refunds(notices.getContent());
+        return notices.map(notice -> toResponse(notice, refunds));
+    }
+
+    public UnreadNotices unread(Long memberId) {
+        long count = noticeRepository.countByReservationMemberIdAndReadAtIsNull(memberId);
+        if (count == 0) return new UnreadNotices(0, null);
+        return new UnreadNotices(count, noticeRepository.findFirstByReservationMemberIdAndReadAtIsNullOrderByIdDesc(memberId)
+                .map(notice -> toResponse(notice, refunds(List.of(notice)))).orElse(null));
+    }
+
+    public void read(Long memberId, Long upTo) {
+        // 다른 탭과 휴대폰의 숫자도 함께 줄어들게 알린다
+        if (noticeRepository.markRead(memberId, upTo, LocalDateTime.now(clock)) > 0) events.publishEvent(new NoticesChanged(memberId));
+    }
+
+    private NoticeResponse toResponse(Notice notice, Map<Long, Long> refunds) {
+        Reservation reservation = notice.getReservation();
+        return new NoticeResponse(notice.getId(), notice.getType(), headline(notice.getType(), reservation),
+                guide(notice.getType(), reservation, refunds.getOrDefault(reservation.getId(), 0L)),
+                notice.getReadAt() != null, notice.getCreatedAt());
+    }
+
+    // 예약 번호 → 돌려준 금액. 환불 알림이 없으면 조회하지 않는다
+    private Map<Long, Long> refunds(List<Notice> notices) {
+        List<Long> reservationIds = notices.stream().filter(n -> n.getType() == NoticeType.REFUNDED)
+                .map(n -> n.getReservation().getId()).toList();
+        if (reservationIds.isEmpty()) return Map.of();
+        return paymentRepository.findRefunds(reservationIds).stream()
+                .collect(Collectors.toMap(PaymentRepository.Refund::getReservationId, PaymentRepository.Refund::getAmount));
+    }
 
     // 방문 전날 10시부터. 저녁에 보내면 24시간이 남지 않아 전액 환불로 취소할 기회가 없는 손님이 많다.
     // 한 번만 돌면 그때 서버가 꺼져 있던 날은 통째로 빠지므로 20시까지 매시간 빠진 예약을 찾는다
     @Scheduled(cron = "${schedule.visit-reminders}")
     public void createVisitReminders() {
-        LocalDateTime now = LocalDateTime.now(clock);
-        LocalDate today = now.toLocalDate();
+        LocalDate today = LocalDate.now(clock);
         for (Long reservationId : noticeRepository.findReservationsToRemind(today.plusDays(1), today.atStartOfDay())) {
-            noticeRepository.add(reservationId, NoticeType.VISIT_REMINDER.name(), now);
+            add(reservationId, NoticeType.VISIT_REMINDER);
         }
     }
 
@@ -79,20 +129,10 @@ public class NoticeService {
     private SimpleMailMessage message(NoticeType type, Reservation reservation) {
         Store store = reservation.getTimeSlot().getStore();
         String visitTime = reservation.getTimeSlot().startsAt().format(VISIT_TIME);
-        String title = switch (type) {
-            case VISIT_REMINDER -> "예약을 알려드려요";
-            case STORE_CANCELED -> "예약이 가게 사정으로 취소됐어요";
-        };
-        String guide = switch (type) {
-            case VISIT_REMINDER -> """
-                    못 오시게 되면 미리 취소해 주세요. 방문 24시간 전까지는 예약금을 모두, 그 뒤에는 절반을 돌려드려요.
-                    취소하지 않고 오지 않으시면 예약금을 돌려드릴 수 없어요.""";
-            case STORE_CANCELED -> "결제하신 예약금 %,d원은 모두 돌려드려요.".formatted(reservation.getDepositAmount());
-        };
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(reservation.getMember().getEmail());
-        message.setSubject("%s %s %s".formatted(store.getName(), visitTime, title));
+        message.setSubject(headline(type, reservation));
         message.setText("""
                 %s님, %s.
 
@@ -105,8 +145,24 @@ public class NoticeService {
                 %s
 
                 내 예약 보기: %s/reservations
-                """.formatted(reservation.getMember().getName(), title, store.getName(), store.getAddress(), store.getPhone(),
-                visitTime, reservation.getPartySize(), guide, baseUrl));
+                """.formatted(reservation.getMember().getName(), type.getTitle(), store.getName(), store.getAddress(), store.getPhone(),
+                visitTime, reservation.getPartySize(), guide(type, reservation, 0), baseUrl));
         return message;
+    }
+
+    private String headline(NoticeType type, Reservation reservation) {
+        TimeSlot slot = reservation.getTimeSlot();
+        return "%s %s %s".formatted(slot.getStore().getName(), slot.startsAt().format(VISIT_TIME), type.getTitle());
+    }
+
+    private String guide(NoticeType type, Reservation reservation, long refund) {
+        return switch (type) {
+            case VISIT_REMINDER -> """
+                    못 오시게 되면 미리 취소해 주세요. 방문 24시간 전까지는 예약금을 모두, 그 뒤에는 절반을 돌려드려요.
+                    취소하지 않고 오지 않으시면 예약금을 돌려드릴 수 없어요.""";
+            case STORE_CANCELED -> "결제하신 예약금 %,d원은 모두 돌려드려요.".formatted(reservation.getDepositAmount());
+            case CONFIRMED -> "예약금 %,d원을 결제했어요. 방문 24시간 전까지 취소하면 모두 돌려드려요.".formatted(reservation.getDepositAmount());
+            case REFUNDED -> "%,d원을 결제하신 카카오페이로 돌려드렸어요.".formatted(refund);
+        };
     }
 }

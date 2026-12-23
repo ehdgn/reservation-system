@@ -12,7 +12,7 @@ import com.reservation.global.error.ErrorCode;
 import com.reservation.member.Member;
 import com.reservation.member.MemberRepository;
 import com.reservation.member.Role;
-import com.reservation.notice.NoticeRepository;
+import com.reservation.notice.NoticeService;
 import com.reservation.notice.NoticeType;
 import com.reservation.payment.Payment;
 import com.reservation.payment.PaymentRepository;
@@ -43,7 +43,7 @@ public class ReservationService {
     private final MemberRepository memberRepository;
     private final StoreRepository storeRepository;
     private final PaymentRepository paymentRepository;
-    private final NoticeRepository noticeRepository;
+    private final NoticeService noticeService;
     private final Clock clock;
 
     // READ_COMMITTED: 회원 락을 기다린 뒤, 먼저 끝난 요청이 만든 예약을 볼 수 있어야 한다 (기본값은 옛 데이터를 보여준다. penalizeNoShow 주석 참고)
@@ -161,7 +161,7 @@ public class ReservationService {
                     paymentRepository.requestRefund(payment.getId(), byStore ? payment.getAmount()
                             : RefundPolicy.refundAmount(payment.getAmount(), now, reservation.getTimeSlot().startsAt()), now));
             // 환불처럼 "보낼 것"만 적는다. 메일은 NoticeService.sendPending()이 보낸다
-            if (byStore) noticeRepository.add(reservationId, NoticeType.STORE_CANCELED.name(), now);
+            if (byStore) noticeService.add(reservationId, NoticeType.STORE_CANCELED);
         }
         if (target == ReservationStatus.NO_SHOW) {
             penalizeNoShow(reservation, now);
@@ -228,7 +228,9 @@ public class ReservationService {
         if (paymentRepository.markApproved(payment.getId(), approvedAt, now) == 0) {
             throw new IllegalStateException("이미 다른 쪽이 처리한 결제입니다: " + payment.getId()); // 예약 확정도 함께 되돌린다
         }
-        if (!confirmed) {
+        if (confirmed) {
+            noticeService.add(reservationId, NoticeType.CONFIRMED);
+        } else {
             log.warn("결제는 됐지만 예약을 확정할 수 없어 전액 환불: 예약 {}, 결제 {}", reservationId, payment.getId());
             paymentRepository.requestRefund(payment.getId(), payment.getAmount(), now);
         }

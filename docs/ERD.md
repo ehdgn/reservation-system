@@ -191,12 +191,13 @@ HAVING SUM(r.party_size) > s.capacity;
 |---|---|---|---|
 | id | BIGINT | PK | |
 | reservation_id | BIGINT | NOT NULL, FK → reservation | |
-| type | VARCHAR(20) | NOT NULL | `VISIT_REMINDER`(방문 전날), `STORE_CANCELED`(가게 취소) |
-| status | VARCHAR(20) | NOT NULL | `PENDING`, `SENT`, `SKIPPED`, `FAILED` |
+| type | VARCHAR(20) | NOT NULL | `VISIT_REMINDER`(방문 전날), `STORE_CANCELED`(가게 취소), `CONFIRMED`(확정), `REFUNDED`(환불 완료) |
+| read_at | DATETIME(6) | NULL | 알림함에서 읽은 시각. NULL이면 읽지 않음 (V8) |
+| status | VARCHAR(20) | NOT NULL | 메일을 보내는 상태. `PENDING`, `SENT`, `SKIPPED`, `FAILED`, `NO_MAIL`(알림함에만 남김) |
 | attempts | INT | NOT NULL | 보내 본 횟수 |
 | next_attempt_at | DATETIME(6) | NOT NULL | 다음에 보낼 시각. 보내기 전에 먼저 미뤄 두어 서버 두 대가 같은 메일을 보내지 않게 함 |
 
-- 손님에게 보낼 메일의 할 일 목록이에요 (V5). 받는 주소와 내용은 저장하지 않고 보낼 때 예약에서 읽어요 (정규화).
+- 손님의 알림함이면서, 보낼 메일의 할 일 목록이에요 (V5, V8). 누구의 알림인지는 예약에서 찾아요. 받는 주소와 내용은 저장하지 않고 보낼 때 예약에서 읽어요 (정규화).
 
 ## 인덱스
 

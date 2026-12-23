@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import com.reservation.global.security.LoginMember;
 import com.reservation.global.web.PageResponse;
 import com.reservation.member.MemberService;
+import com.reservation.notice.NoticeService;
 import com.reservation.payment.PaymentRepository.Refund;
 import com.reservation.payment.PaymentService;
 import com.reservation.payment.RefundPolicy;
@@ -46,16 +47,19 @@ public class PageController {
     private final ReservationService reservationService;
     private final PaymentService paymentService;
     private final MemberService memberService;
+    private final NoticeService noticeService;
     private final Clock clock;
     private final Duration passTtl;
 
     public PageController(StoreService storeService, SlotService slotService, ReservationService reservationService,
-                          PaymentService paymentService, MemberService memberService, Clock clock, @Value("${queue.pass-ttl}") Duration passTtl) {
+                          PaymentService paymentService, MemberService memberService, NoticeService noticeService,
+                          Clock clock, @Value("${queue.pass-ttl}") Duration passTtl) {
         this.storeService = storeService;
         this.slotService = slotService;
         this.reservationService = reservationService;
         this.paymentService = paymentService;
         this.memberService = memberService;
+        this.noticeService = noticeService;
         this.clock = clock;
         this.passTtl = passTtl;
     }
@@ -124,6 +128,13 @@ public class PageController {
         model.addAttribute("serverNow", clock.millis());
         addRestriction(loginMember, model);
         return "reservations";
+    }
+
+    // 읽음 표시는 화면의 JS가 API로 한다
+    @GetMapping("/notices")
+    public String notices(@AuthenticationPrincipal LoginMember loginMember, @RequestParam(defaultValue = "0") int page, Model model) {
+        model.addAttribute("notices", noticeService.list(loginMember.getId(), latest(page)));
+        return "notices";
     }
 
     @GetMapping("/owner")

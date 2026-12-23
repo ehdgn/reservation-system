@@ -3,8 +3,12 @@ package com.reservation.notice;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -19,10 +23,33 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
     @Modifying
     @Query(nativeQuery = true, value = """
             INSERT INTO notices (reservation_id, type, status, attempts, next_attempt_at, created_at, updated_at)
-            VALUES (:reservationId, :type, 'PENDING', 0, :now, :now, :now)
+            VALUES (:reservationId, :type, :status, 0, :now, :now, :now)
             ON DUPLICATE KEY UPDATE id = id
             """)
-    void add(@Param("reservationId") Long reservationId, @Param("type") String type, @Param("now") LocalDateTime now);
+    void add(@Param("reservationId") Long reservationId, @Param("type") String type, @Param("status") String status,
+             @Param("now") LocalDateTime now);
+
+    @Query("select r.member.id from Reservation r where r.id = :reservationId")
+    Long findMemberId(@Param("reservationId") Long reservationId);
+
+    // 알림 문장에 가게와 시간이 들어가 같이 가져온다 (알림마다 따로 조회하는 N+1 방지)
+    @EntityGraph(attributePaths = {"reservation", "reservation.timeSlot", "reservation.timeSlot.store"})
+    Page<Notice> findByReservationMemberId(Long memberId, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"reservation", "reservation.timeSlot", "reservation.timeSlot.store"})
+    Optional<Notice> findFirstByReservationMemberIdAndReadAtIsNullOrderByIdDesc(Long memberId);
+
+    long countByReservationMemberIdAndReadAtIsNull(Long memberId);
+
+    // 남의 알림 번호를 넣어도 자기 것만 바뀐다
+    @Transactional
+    @Modifying
+    @Query("""
+            update Notice n set n.readAt = :now
+            where n.id <= :upTo and n.readAt is null
+              and n.reservation.id in (select r.id from Reservation r where r.member.id = :memberId)
+            """)
+    int markRead(@Param("memberId") Long memberId, @Param("upTo") Long upTo, @Param("now") LocalDateTime now);
 
     // 그날 방문하는 확정 예약 중 알림을 만들지 않은 것. 방금 예약한 손님에게는 필요 없으므로 bookedBefore 전에 한 예약만
     @Query("""

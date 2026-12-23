@@ -41,6 +41,9 @@ public class Notice extends BaseTimeEntity {
     @Column(nullable = false)
     private NoticeType type;
 
+    // 손님이 알림함에서 본 시각. null이면 읽지 않음
+    private LocalDateTime readAt;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false)

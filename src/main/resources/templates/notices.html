@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('알림')}"></head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main class="container">
+    <h1>알림</h1>
+    <p th:if="${notices.empty}" class="empty">아직 받은 알림이 없습니다. 예약이 확정되거나 취소되면 여기에 알려드립니다.</p>
+    <ul th:unless="${notices.empty}" class="notice-list" id="notice-list" th:data-latest="${notices.content[0].id}">
+        <li th:each="n : ${notices}" th:classappend="${n.read} ? '' : 'unread'">
+            <h2><span th:unless="${n.read}" class="unread-mark">새 알림</span> <a href="/reservations" th:text="${n.title}">하루 솥밥 예약이 확정됐어요</a></h2>
+            <p th:text="${n.message}">예약금 10,000원을 결제했어요.</p>
+            <time th:datetime="${n.createdAt}" th:text="${#temporals.format(n.createdAt, 'M월 d일 HH:mm')}">12월 23일 18:00</time>
+        </li>
+    </ul>
+    <nav th:replace="~{fragments :: pager(${notices}, '/notices')}"></nav>
+</main>
+</body>
+</html>

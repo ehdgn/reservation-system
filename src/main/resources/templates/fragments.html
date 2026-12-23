@@ -28,12 +28,21 @@
         <div class="site-links">
             <a href="/stores">식당</a>
             <a sec:authorize="hasRole('CUSTOMER')" href="/reservations">내 예약</a>
+            <a sec:authorize="hasRole('CUSTOMER')" href="/notices" class="bell" id="bell" aria-label="알림">
+                <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                    <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10Z"/>
+                    <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M10 20a2.2 2.2 0 0 0 4 0"/>
+                </svg>
+                <span class="bell-count" hidden></span>
+            </a>
             <a sec:authorize="hasRole('OWNER')" href="/owner">내 가게</a>
             <a sec:authorize="!isAuthenticated()" href="/login">로그인</a>
             <a sec:authorize="!isAuthenticated()" href="/signup">회원가입</a>
             <button sec:authorize="isAuthenticated()" type="button" class="link-button" id="logout">로그아웃</button>
         </div>
     </nav>
+    <!-- 새 알림이 오면 채운다 (app.js). 화면낭독기가 읽도록 자리는 처음부터 둔다 -->
+    <div sec:authorize="hasRole('CUSTOMER')" class="new-notice" id="new-notice" role="status"></div>
 </header>
 
 <!-- 영업 중이 아니어도 예약은 할 수 있어서, 어둡게만 하고 누를 수 있게 둔다 -->

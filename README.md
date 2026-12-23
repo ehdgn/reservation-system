@@ -22,7 +22,8 @@ JUnit 5, Testcontainers, k6, Docker Compose, GitHub Actions
 ```mermaid
 flowchart LR
     B[브라우저] -->|화면, REST API| A[Spring Boot]
-    A -->|대기열, 로그인 세션,<br>인기 순위 캐시| R[(Redis)]
+    A -.->|새 알림 SSE| B
+    A -->|대기열, 로그인 세션,<br>인기 순위 캐시, 알림 신호| R[(Redis)]
     A -->|예약, 결제, 정원 락| M[(MySQL)]
     A -->|결제, 환불| K[카카오페이]
     A -->|손님 알림| E[메일 서버]
@@ -105,7 +106,7 @@ sequenceDiagram
 
 ## 기능
 
-**손님:** 식당 찾기, 줄 서기, 예약과 예약금 결제, 취소와 환불, 내 예약, 방문 전날과 가게 취소 알림 메일<br>
+**손님:** 식당 찾기, 줄 서기, 예약과 예약금 결제, 취소와 환불, 내 예약, 실시간 알림함(확정, 환불, 가게 취소, 방문 전날), 알림 메일<br>
 **사장님:** 가게 등록, 쉬는 요일과 날짜, 시간대와 정원 관리, 예약 현황, 방문과 노쇼 처리(잘못 누른 노쇼 고치기)
 
 | 규칙 | 내용 |
@@ -135,7 +136,7 @@ KAKAOPAY_SECRET_KEY=발급받은_키
 ### 테스트
 
 ```bash
-./gradlew test            # 테스트 162개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
+./gradlew test            # 테스트 173개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
 ./gradlew lockBenchmark   # 락 방식 비교
 ```
 

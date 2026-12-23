@@ -5,3 +5,4 @@ schedule:
   finish-payments: "-"
   visit-reminders: "-"
   send-notices: "-"
+  notice-heartbeat: "-"

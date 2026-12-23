@@ -90,6 +90,7 @@ class PaymentApiTest extends ApiTestSupport {
         callback(orderId, "approve?pg_token=token");
 
         assertState("CONFIRMED", "APPROVED", DEPOSIT);
+        assertNotices("CONFIRMED");
         mockMvc.perform(get("/payments/" + orderId)).andExpect(status().isOk())
                 .andExpect(content().string(containsString("예약이 확정되었습니다")))
                 .andExpect(content().string(containsString("10,000")))
@@ -132,8 +133,10 @@ class PaymentApiTest extends ApiTestSupport {
         callback(orderId, "approve?pg_token=token");
         assertState("EXPIRED", "REFUND_PENDING", DEPOSIT);
 
+        assertNotices(); // 확정되지 않았으니 확정 알림이 가면 안 된다
         paymentService.finishPending();
         assertState("EXPIRED", "CANCELED", 0);
+        assertNotices("REFUNDED");
     }
 
     // 확정이 커밋되기 전에 만료 시각이 지나면, 새 예약이 옛 HOLD를 "만료"로 읽고 같은 자리를 또 내줄 수 있다 (dev-team 점검에서 QA가 발견)
@@ -288,6 +291,9 @@ class PaymentApiTest extends ApiTestSupport {
 
         assertState("CANCELED", "PARTIAL_CANCELED", DEPOSIT / 2);
         assertMyReservationsShow("직접 취소함", "5,000원 환불 완료");
+        assertNotices("CONFIRMED", "REFUNDED");
+        mockMvc.perform(get("/api/v1/notices").cookie(customer))
+                .andExpect(jsonPath("$.content[0].message").value("5,000원을 결제하신 카카오페이로 돌려드렸어요."));
     }
 
     // 가게 사정이면 당일이라도 손님이 손해 보지 않는다
@@ -297,7 +303,7 @@ class PaymentApiTest extends ApiTestSupport {
         clock.setNow(DAY.atTime(17, 0));
 
         changeStatus(owner, "CANCELED");
-        // 알림이 가지 않으므로 손님이 이 화면에서 누가 취소했고 얼마를 돌려받는지 알 수 있어야 한다
+        // 알림을 놓쳤어도 손님이 이 화면에서 누가 취소했고 얼마를 돌려받는지 알 수 있어야 한다
         assertMyReservationsShow("가게가 취소함", "10,000원 환불 중");
         paymentService.finishPending();
 
@@ -346,6 +352,7 @@ class PaymentApiTest extends ApiTestSupport {
 
         assertState("CANCELED", "PARTIAL_CANCELED", DEPOSIT / 2);
         assertThat(kakao.cancelCalls).hasValue(1);
+        assertNotices("CONFIRMED", "REFUNDED"); // 환불이 끝난 뒤에 한 번만
     }
 
     @Test
@@ -432,6 +439,10 @@ class PaymentApiTest extends ApiTestSupport {
             mockMvc.perform(get("/reservations").cookie(customer)).andExpect(status().isOk())
                     .andExpect(content().string(containsString(text)));
         }
+    }
+
+    private void assertNotices(String... types) {
+        assertThat(jdbcTemplate.queryForList("SELECT type FROM notices ORDER BY id", String.class)).containsExactly(types);
     }
 
     private void changeStatus(Cookie who, String target) {

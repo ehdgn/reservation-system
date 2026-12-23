@@ -28,6 +28,8 @@ public class SecurityConfig {
                 // 세션 쿠키 로그인은 CSRF 공격 대상이라 끄지 않는다. 토큰은 XSRF-TOKEN 쿠키로 받고 X-XSRF-TOKEN 헤더로 보낸다
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(auth -> auth
+                        // 알림 연결(SSE)이 끝날 때 서버 안에서 한 번 더 도는 처리. 처음 요청에서 이미 권한을 확인했다
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/members", "/api/v1/sessions").permitAll()
                         // 규칙은 위에서부터 적용된다. 아래 "가게 조회는 누구나"보다 먼저 막아야 손님 이름·전화번호가 담긴 예약 현황이 공개되지 않는다
@@ -43,7 +45,7 @@ public class SecurityConfig {
                         // 화면. 로그인이 필요한 화면을 그냥 열면 SecurityErrorHandler가 로그인 화면으로 보낸다
                         .requestMatchers(HttpMethod.GET, "/", "/login", "/signup", "/stores", "/stores/*",
                                 "/css/**", "/js/**", "/favicon.svg").permitAll()
-                        .requestMatchers("/reservations").hasRole("CUSTOMER")
+                        .requestMatchers("/reservations", "/notices", "/api/v1/notices", "/api/v1/notices/**").hasRole("CUSTOMER")
                         .requestMatchers("/owner", "/owner/**").hasRole("OWNER")
                         // 오류 화면을 그리는 내부 이동. 막으면 오류 화면 대신 로그인 화면이 뜬다
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
