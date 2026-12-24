@@ -1,0 +1,28 @@
+# 서버 2대 검증 전용 (k6/two-servers.mjs가 띄운다). 앱 두 대가 MySQL과 Redis 하나를 함께 쓴다
+services:
+  mysql:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  mailpit:
+    ports: !override
+      - "127.0.0.1:8026:8025"
+  app:
+    image: two-servers-app
+    environment:
+      KAKAOPAY_SECRET_KEY: fake
+      KAKAOPAY_BASE_URL: http://host.docker.internal:9099/A # 검증 스크립트 안의 가짜 카카오페이. 어느 서버가 불렀는지 주소로 구분한다
+      APP_BASE_URL: http://localhost:8081
+    ports: !override
+      - "127.0.0.1:8081:8080"
+  app2:
+    extends:
+      file: compose.yaml
+      service: app
+    image: two-servers-app
+    environment:
+      KAKAOPAY_SECRET_KEY: fake
+      KAKAOPAY_BASE_URL: http://host.docker.internal:9099/B
+      APP_BASE_URL: http://localhost:8082
+    ports: !override
+      - "127.0.0.1:8082:8080"

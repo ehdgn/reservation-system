@@ -12,12 +12,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import com.reservation.ApiTestSupport;
 import com.reservation.ReservationInvariants;
 import com.reservation.member.MemberRepository;
 import com.reservation.member.MemberService;
 import com.reservation.member.Role;
+import com.reservation.member.SignUpRequest;
 import com.reservation.reservation.ReservationRepository;
 import com.reservation.slot.SlotService;
 import com.reservation.slot.TimeSlotRepository;
@@ -53,7 +60,7 @@ class DemoDataTest extends ApiTestSupport {
     // 다른 테스트에 예시 식당이 섞이지 않도록 설정은 끈 채로 직접 만든다
     @BeforeEach
     void setUp() {
-        demoData = new DemoData(memberRepository, memberService, storeService, storeRepository, slotService, timeSlotRepository, reservationRepository, clock);
+        demoData = new DemoData(memberRepository, memberService, storeService, storeRepository, slotService, timeSlotRepository, reservationRepository, transaction, clock);
     }
 
     @Test
@@ -65,6 +72,25 @@ class DemoDataTest extends ApiTestSupport {
         assertThat(count("stores")).isEqualTo(DemoData.STORES.size());
         assertThat(count("time_slots")).isEqualTo(slots).isPositive();
         assertThat(count("members")).isEqualTo(6); // 예시 사장님과 손님 5명
+    }
+
+    // 서버 두 대가 동시에 켜진 상황. 처음이라 사장님도 없을 때와, 사장님만 만들어진 순간에 겹쳤을 때
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void two_servers_starting_together_fill_once(boolean ownerExists) throws Exception {
+        if (ownerExists) memberService.signUp(new SignUpRequest(DemoData.OWNER_EMAIL, "password1234", "예시 사장님", "010-0000-0000", Role.OWNER));
+        CyclicBarrier start = new CyclicBarrier(2);
+        Callable<Void> server = () -> {
+            start.await();
+            demoData.fill();
+            return null;
+        };
+        try (ExecutorService servers = Executors.newFixedThreadPool(2)) {
+            for (Future<Void> result : servers.invokeAll(List.of(server, server))) result.get(); // 어느 쪽도 실패하지 않는다
+        }
+
+        assertThat(count("stores")).isEqualTo(DemoData.STORES.size());
+        assertThat(count("members")).isEqualTo(6);
     }
 
     // 자정 직후, 영업 중, 자정 직전. 어느 시각에 체험해도 같은 예약이 있고, 노쇼 처리와 빈자리 알림을 해 볼 수 있다

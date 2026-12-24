@@ -12,6 +12,8 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import com.reservation.global.error.BusinessException;
+import com.reservation.global.error.ErrorCode;
 import com.reservation.member.Member;
 import com.reservation.member.MemberRepository;
 import com.reservation.member.MemberService;
@@ -35,11 +37,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 데모 사이트가 비어 보이지 않게 예시 식당과 시간대를 채운다. DEMO_DATA=true일 때만 동작한다.
 // SQL 파일로 한 번 넣으면 날짜가 지나 예약할 시간이 사라지므로, 켤 때와 매시간 확인해 모자란 만큼만 더한다.
 // 표에 직접 쓰지 않고 사장님이 쓰는 서비스를 그대로 불러 같은 규칙을 지킨다.
-// shortcut: 서버 여러 대가 처음에 동시에 켜지면 같은 식당이 두 번 생길 수 있다. 서버를 늘리면 한 대만 켜 둔다
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -86,6 +88,7 @@ public class DemoData {
     private final SlotService slotService;
     private final TimeSlotRepository timeSlotRepository;
     private final ReservationRepository reservationRepository;
+    private final TransactionTemplate transaction;
     private final Clock clock;
 
     // 앱이 켜진 직후 한 번, 그 뒤 매시간. 실패해도 앱은 멈추지 않고, 스프링이 ERROR 로그를 남긴 뒤 다음 시간에 다시 한다
@@ -94,14 +97,18 @@ public class DemoData {
         Long ownerId = member(OWNER_EMAIL, "예시 사장님", Role.OWNER).getId();
         guests(); // 체험 사장님 둘이 처음에 동시에 들어와도 손님을 두 번 만들지 않게 미리 만든다
 
-        Set<String> existing = storeService.listByOwner(ownerId).stream().map(StoreResponse::name).collect(Collectors.toSet());
-        STORES.stream().filter(store -> !existing.contains(store.name())).forEach(store -> storeService.create(ownerId, store));
+        // 서버가 여러 대면 같은 순간에 켜질 수 있다. 사장님 행을 잠가 한 대씩 채우게 하고, 뒤에 온 서버는 채워진 것을 보고 지나간다
+        transaction.executeWithoutResult(tx -> {
+            memberRepository.findByIdForUpdate(ownerId).orElseThrow();
+            Set<String> existing = storeService.listByOwner(ownerId).stream().map(StoreResponse::name).collect(Collectors.toSet());
+            STORES.stream().filter(store -> !existing.contains(store.name())).forEach(store -> storeService.create(ownerId, store));
 
-        LocalDate today = LocalDate.now(clock);
-        CreateSlotsRequest days = new CreateSlotsRequest(today, today.plusDays(DAYS_AHEAD));
-        int created = storeService.listByOwner(ownerId).stream()
-                .mapToInt(store -> slotService.createSlots(ownerId, store.id(), days)).sum();
-        if (created > 0) log.info("예시 식당의 시간대 {}개를 추가했습니다", created);
+            LocalDate today = LocalDate.now(clock);
+            CreateSlotsRequest days = new CreateSlotsRequest(today, today.plusDays(DAYS_AHEAD));
+            int created = storeService.listByOwner(ownerId).stream()
+                    .mapToInt(store -> slotService.createSlots(ownerId, store.id(), days)).sum();
+            if (created > 0) log.info("예시 식당의 시간대 {}개를 추가했습니다", created);
+        });
     }
 
     // 예약이 들어와 있는 가게를 체험 사장님에게 준다. 가게가 이미 있으면 아무것도 하지 않는다
@@ -146,7 +153,12 @@ public class DemoData {
     // 비밀번호는 아무도 모르는 값이라 이 계정으로 로그인할 수 없다. 방문자가 예시 식당을 바꾸지 못하게 한다
     private Member member(String email, String name, Role role) {
         return memberRepository.findByEmail(email).orElseGet(() -> {
-            memberService.signUp(new SignUpRequest(email, UUID.randomUUID().toString(), name, "010-0000-0000", role));
+            try {
+                memberService.signUp(new SignUpRequest(email, UUID.randomUUID().toString(), name, "010-0000-0000", role));
+            } catch (BusinessException e) {
+                if (e.getErrorCode() != ErrorCode.EMAIL_DUPLICATED) throw e;
+                log.info("다른 서버가 방금 만든 예시 회원을 씁니다: {}", email);
+            }
             return memberRepository.findByEmail(email).orElseThrow();
         });
     }
