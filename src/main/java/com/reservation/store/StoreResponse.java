@@ -23,6 +23,7 @@ public record StoreResponse(
         int depositPerPerson,
         int bookingOpenDaysBefore,
         LocalTime bookingOpenTime,
+        boolean listed,
         List<DayOfWeek> closedDays,
         List<LocalDate> holidays
 ) {
@@ -32,7 +33,7 @@ public record StoreResponse(
         return new StoreResponse(store.getId(), store.getOwner().getId(), store.getName(), store.getAddress(),
                 store.getPhone(), store.getOpenTime(), store.getCloseTime(), store.getSlotIntervalMinutes(),
                 store.getDefaultCapacity(), store.getMaxPartySize(), store.getDepositPerPerson(),
-                store.getBookingOpenDaysBefore(), store.getBookingOpenTime(),
+                store.getBookingOpenDaysBefore(), store.getBookingOpenTime(), store.isListed(),
                 store.getClosedDays().stream().sorted().toList(), store.getHolidays().stream().sorted().toList());
     }
 

@@ -1,27 +1,49 @@
 package com.reservation.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 import com.reservation.ApiTestSupport;
 import com.reservation.member.MemberRepository;
 import com.reservation.member.MemberService;
+import com.reservation.member.Role;
+import com.reservation.reservation.ReservationRepository;
 import com.reservation.slot.SlotService;
+import com.reservation.slot.TimeSlotRepository;
+import com.reservation.store.StoreRepository;
 import com.reservation.store.StoreService;
+import jakarta.servlet.http.Cookie;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.MediaType;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class DemoDataTest extends ApiTestSupport {
 
     @Autowired MemberRepository memberRepository;
     @Autowired MemberService memberService;
     @Autowired StoreService storeService;
+    @Autowired StoreRepository storeRepository;
     @Autowired SlotService slotService;
+    @Autowired TimeSlotRepository timeSlotRepository;
+    @Autowired ReservationRepository reservationRepository;
+    @Autowired TransactionTemplate transaction;
     @Autowired Validator validator;
     @Autowired ApplicationContext context;
 
@@ -30,7 +52,7 @@ class DemoDataTest extends ApiTestSupport {
     // 다른 테스트에 예시 식당이 섞이지 않도록 설정은 끈 채로 직접 만든다
     @BeforeEach
     void setUp() {
-        demoData = new DemoData(memberRepository, memberService, storeService, slotService, clock);
+        demoData = new DemoData(memberRepository, memberService, storeService, storeRepository, slotService, timeSlotRepository, reservationRepository, clock);
     }
 
     @Test
@@ -41,7 +63,40 @@ class DemoDataTest extends ApiTestSupport {
 
         assertThat(count("stores")).isEqualTo(DemoData.STORES.size());
         assertThat(count("time_slots")).isEqualTo(slots).isPositive();
-        assertThat(count("members")).isEqualTo(1);
+        assertThat(count("members")).isEqualTo(6); // 예시 사장님과 손님 5명
+    }
+
+    // 자정 직후, 영업 중, 자정 직전. 어느 시각에 체험해도 같은 예약이 있고, 노쇼 처리와 빈자리 알림을 해 볼 수 있다
+    @ParameterizedTest
+    @ValueSource(strings = {"00:00", "12:30", "18:00", "23:59"})
+    void trial_owner_gets_one_hidden_store_with_visits(LocalTime time) throws Exception {
+        clock.setNow(LocalDate.of(2027, 3, 8).atTime(time));
+        Cookie owner = signUpAndLogin("trial@test.com", Role.OWNER);
+        long ownerId = memberRepository.findByEmail("trial@test.com").orElseThrow().getId();
+        giveStore(ownerId);
+        giveStore(ownerId);
+
+        long storeId = storeService.listByOwner(ownerId).getFirst().id();
+        assertThat(count("stores")).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForList("SELECT DISTINCT status FROM reservations", String.class)).containsExactly("CONFIRMED");
+        assertThat(slotService.listByDate(storeId, LocalDate.of(2027, 3, 9))).filteredOn(slot -> slot.remaining() == 0)
+                .singleElement().extracting(slot -> slot.startTime().toString()).isEqualTo("18:00");
+        assertThat(storeService.list(PageRequest.of(0, 20))).isEmpty();
+        assertThat(storeService.popular(4)).isEmpty();
+        mockMvc.perform(get("/owner/stores/" + storeId).cookie(owner)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("체험용 예시 가게")));
+        mockMvc.perform(get("/stores/" + storeId)).andExpect(status().isOk());
+
+        Long yesterday = jdbcTemplate.queryForObject("SELECT MIN(r.id) FROM reservations r JOIN time_slots s ON s.id = r.time_slot_id WHERE s.slot_date = '2027-03-07'", Long.class);
+        mockMvc.perform(patch("/api/v1/reservations/" + yesterday).cookie(owner).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"NO_SHOW\"}")).andExpect(status().isOk());
+    }
+
+    @Test
+    void trial_store_address_is_for_owners_and_absent_when_demo_is_off() throws Exception {
+        mockMvc.perform(post("/api/v1/demo/store").with(csrf())).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/demo/store").cookie(signUpAndLogin("c@test.com", Role.CUSTOMER)).with(csrf())).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/demo/store").cookie(signUpAndLogin("o@test.com", Role.OWNER)).with(csrf())).andExpect(status().isNotFound());
     }
 
     @Test
@@ -61,6 +116,7 @@ class DemoDataTest extends ApiTestSupport {
     // 서비스를 직접 부르면 컨트롤러의 @Valid를 지나지 않으므로 여기서 확인한다
     @Test
     void sample_stores_pass_the_same_validation_as_real_ones() {
+        assertThat(validator.validate(DemoData.TRIAL_STORE)).isEmpty();
         assertThat(DemoData.STORES).allSatisfy(store -> {
             assertThat(validator.validate(store)).isEmpty();
             assertThat(store.bookingOpenDaysBefore()).isLessThanOrEqualTo(DemoData.DAYS_AHEAD);
@@ -70,6 +126,11 @@ class DemoDataTest extends ApiTestSupport {
     @Test
     void it_is_off_unless_turned_on() {
         assertThat(context.getBeanProvider(DemoData.class).getIfAvailable()).isNull();
+    }
+
+    // 직접 만든 객체라 @Transactional이 동작하지 않아 트랜잭션을 대신 연다
+    private void giveStore(long ownerId) {
+        transaction.executeWithoutResult(tx -> demoData.giveStore(ownerId));
     }
 
     private int count(String table) {

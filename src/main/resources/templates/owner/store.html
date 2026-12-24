@@ -5,6 +5,8 @@
 <header th:replace="~{fragments :: header}"></header>
 <main class="container" id="owner-store" th:data-store-id="${store.id}">
     <h1 th:text="${store.name}">가게</h1>
+    <p><a th:href="@{/stores/{id}(id=${store.id},date=${date.isBefore(today)} ? ${today} : ${date})}">손님 화면 보기</a></p>
+    <p th:unless="${store.listed}" class="notice">체험용 예시 가게라 식당 목록에는 보이지 않습니다. 내일 18:00는 자리가 모두 찼습니다. 다른 브라우저에서 손님으로 체험하며 위 주소를 열어 빈자리 알림을 신청한 뒤, 여기서 예약 하나를 취소해 보세요. 어제 예약에서는 방문과 노쇼 처리를 해 볼 수 있습니다.</p>
     <form class="day-picker day-moves" method="get">
         <a class="btn btn-outline-primary" th:href="@{/owner/stores/{id}(id=${store.id},date=${date.minusDays(1)})}">전날</a>
         <label class="visually-hidden" for="date">날짜</label>

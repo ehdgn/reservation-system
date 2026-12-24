@@ -45,6 +45,7 @@ erDiagram
         int deposit_per_person
         int booking_open_days_before
         time booking_open_time
+        boolean listed
         datetime created_at
         datetime updated_at
     }
@@ -122,6 +123,7 @@ erDiagram
 | deposit_per_person | INT | NOT NULL | 1인당 예약금 |
 | booking_open_days_before | INT | NOT NULL | 방문일 며칠 전에 예약을 여는지 (예: 14) |
 | booking_open_time | TIME | NOT NULL | 예약 오픈 시각 (예: 10:00) |
+| listed | BOOLEAN | NOT NULL, 기본 TRUE | 식당 목록과 인기 순위에 보일지 (V10). 체험 사장님의 예시 가게만 FALSE |
 
 - 슬롯의 예약 오픈 시점 = `slot_date - booking_open_days_before`일의 `booking_open_time`. 저장하지 않고 계산해요 (정규화). 몰림 부하 테스트의 기준 시각이에요.
 

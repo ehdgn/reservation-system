@@ -142,8 +142,9 @@ function randomHex() {
     return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function login(email, password) {
+async function login(email, password, prepare) {
     const member = await api('POST', '/sessions', {email, password});
+    await prepare?.();
     const next = nextPage();
     // 경로만 떼어 쓰면 '//다른사이트'가 될 수 있어 전체 주소로 이동한다
     location.href = next.pathname === '/' && member.role === 'OWNER' ? '/owner' : next.href;
@@ -164,7 +165,8 @@ trialButtons.forEach(button => button.addEventListener('click', async () => {
         const email = `demo-${randomHex()}@example.com`; // example.com은 예시 전용 주소라 알림 메일이 남에게 가지 않는다
         const password = randomHex();
         await api('POST', '/members', {email, password, name: role === 'OWNER' ? '체험 사장님' : '체험 손님', phone: '010-0000-0000', role});
-        await login(email, password);
+        // 예시 가게를 받지 못해도 체험은 할 수 있다 (직접 등록하면 된다)
+        await login(email, password, () => role === 'OWNER' && api('POST', '/demo/store').catch(console.error));
     });
     if (!ok) trialButtons.forEach(other => other.disabled = false);
 }));

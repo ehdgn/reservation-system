@@ -111,7 +111,7 @@ public class StoreService {
 
     @Transactional(readOnly = true)
     public Page<StoreResponse> list(Pageable pageable) {
-        return storeRepository.findAll(pageable).map(StoreResponse::from);
+        return storeRepository.findByListedTrue(pageable).map(StoreResponse::from);
     }
 
     // 순위(가게 번호)만 5분 캐시한다. 예약마다 지우면 몰릴 때 캐시가 소용없어서, 시간이 지나면 저절로 지워지게 한다.

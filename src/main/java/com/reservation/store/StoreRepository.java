@@ -5,6 +5,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -13,6 +15,8 @@ import org.springframework.data.repository.query.Param;
 public interface StoreRepository extends JpaRepository<Store, Long> {
 
     List<Store> findByOwnerIdOrderByIdDesc(Long ownerId);
+
+    Page<Store> findByListedTrue(Pageable pageable);
 
     // 최근 확정·방문한 예약이 많은 순. 같으면 새로 등록한 가게부터 (예약이 없는 가게도 빈자리를 채운다).
     // 결제하지 않았거나 취소한 예약은 세지 않는다: 돈을 내지 않고도 순위를 올릴 수 있기 때문
@@ -24,6 +28,7 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
                          and r.status in (com.reservation.reservation.ReservationStatus.CONFIRMED,
                                           com.reservation.reservation.ReservationStatus.VISITED)
                        group by r.timeSlot.store.id) p on p.storeId = s.id
+            where s.listed = true
             order by coalesce(p.teams, 0) desc, s.id desc
             """)
     List<Long> findPopularIds(@Param("from") LocalDateTime from, Limit limit);

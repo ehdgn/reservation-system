@@ -3,8 +3,10 @@ package com.reservation.demo;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -15,9 +17,16 @@ import com.reservation.member.MemberRepository;
 import com.reservation.member.MemberService;
 import com.reservation.member.Role;
 import com.reservation.member.SignUpRequest;
+import com.reservation.reservation.Reservation;
+import com.reservation.reservation.ReservationRepository;
+import com.reservation.reservation.ReservationStatus;
 import com.reservation.slot.CreateSlotsRequest;
 import com.reservation.slot.SlotService;
+import com.reservation.slot.TimeSlot;
+import com.reservation.slot.TimeSlotRepository;
 import com.reservation.store.CreateStoreRequest;
+import com.reservation.store.Store;
+import com.reservation.store.StoreRepository;
 import com.reservation.store.StoreResponse;
 import com.reservation.store.StoreService;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 // 데모 사이트가 비어 보이지 않게 예시 식당과 시간대를 채운다. DEMO_DATA=true일 때만 동작한다.
 // SQL 파일로 한 번 넣으면 날짜가 지나 예약할 시간이 사라지므로, 켤 때와 매시간 확인해 모자란 만큼만 더한다.
@@ -51,16 +61,38 @@ public class DemoData {
             // 자리가 적고 예약이 저녁에 열려, 오픈을 기다리는 화면을 낮에도 볼 수 있다
             store("고래 초밥", "서울 송파구 잠실동", 8, "12:00", "22:00", 120, 8, 4, 30_000, 14, "20:00", DayOfWeek.TUESDAY));
 
+    // 체험 사장님이 받는 가게. 예약이 늘 열려 있어 손님 화면에서도 바로 써 볼 수 있다
+    static final CreateStoreRequest TRIAL_STORE =
+            store("온기 국수", "서울 성동구 성수동2가", 9, "11:00", "21:00", 60, 8, 4, 5_000, 14, "00:00");
+    private static final int TRIAL_DAYS = 7; // 체험 계정마다 쌓이므로 적게 만든다
+
+    private static final List<String> GUESTS = List.of("김민지", "이준호", "박서연", "최도윤", "정하은");
+
+    // 며칠 뒤, 몇 시, 누가(GUESTS의 순서), 몇 명
+    private record Visit(int day, int hour, int guest, int partySize) {
+    }
+
+    private static final List<Visit> VISITS = List.of(
+            // 노쇼는 시작한 뒤에만 처리할 수 있다. 몇 시에 체험하든 눌러 볼 수 있게 어제 예약을 둔다
+            new Visit(-1, 18, 0, 2), new Visit(-1, 18, 1, 4),
+            new Visit(0, 12, 2, 2), new Visit(0, 18, 3, 4), new Visit(0, 18, 4, 2),
+            // 18시는 정원 8명이 꽉 차 있다. 손님 화면에서 빈자리 알림을 신청하고, 여기서 취소하면 알림이 간다
+            new Visit(1, 12, 1, 2), new Visit(1, 18, 0, 2), new Visit(1, 18, 2, 4), new Visit(1, 18, 3, 2), new Visit(1, 19, 4, 3));
+
     private final MemberRepository memberRepository;
     private final MemberService memberService;
     private final StoreService storeService;
+    private final StoreRepository storeRepository;
     private final SlotService slotService;
+    private final TimeSlotRepository timeSlotRepository;
+    private final ReservationRepository reservationRepository;
     private final Clock clock;
 
     // 앱이 켜진 직후 한 번, 그 뒤 매시간. 실패해도 앱은 멈추지 않고, 스프링이 ERROR 로그를 남긴 뒤 다음 시간에 다시 한다
     @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)
     public void fill() {
-        Long ownerId = memberRepository.findByEmail(OWNER_EMAIL).map(Member::getId).orElseGet(this::createOwner);
+        Long ownerId = member(OWNER_EMAIL, "예시 사장님", Role.OWNER).getId();
+        guests(); // 체험 사장님 둘이 처음에 동시에 들어와도 손님을 두 번 만들지 않게 미리 만든다
 
         Set<String> existing = storeService.listByOwner(ownerId).stream().map(StoreResponse::name).collect(Collectors.toSet());
         STORES.stream().filter(store -> !existing.contains(store.name())).forEach(store -> storeService.create(ownerId, store));
@@ -72,9 +104,51 @@ public class DemoData {
         if (created > 0) log.info("예시 식당의 시간대 {}개를 추가했습니다", created);
     }
 
+    // 예약이 들어와 있는 가게를 체험 사장님에게 준다. 가게가 이미 있으면 아무것도 하지 않는다
+    @Transactional
+    public void giveStore(Long ownerId) {
+        memberRepository.findByIdForUpdate(ownerId).orElseThrow(); // 같은 사람이 동시에 두 번 불러도 가게는 하나
+        if (!storeService.listByOwner(ownerId).isEmpty()) return;
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
+        Long storeId = storeService.create(ownerId, TRIAL_STORE).id();
+        Store store = storeRepository.findById(storeId).orElseThrow();
+        store.unlist();
+        slotService.createSlots(ownerId, storeId, new CreateSlotsRequest(today, today.plusDays(TRIAL_DAYS)));
+        // 지난 날짜의 시간대는 서비스가 막으므로 직접 넣는다
+        timeSlotRepository.save(new TimeSlot(store, today.minusDays(1), LocalTime.of(18, 0), store.getDefaultCapacity()));
+
+        Map<LocalDateTime, TimeSlot> slots = timeSlotRepository
+                .findByStoreIdAndSlotDateBetween(storeId, today.minusDays(1), today.plusDays(1)).stream()
+                .collect(Collectors.toMap(TimeSlot::startsAt, slot -> slot));
+        List<Member> guests = guests();
+        // 결제하지 않은 확정과 지난 시간의 예약은 진짜 서비스에 있으면 안 되므로 ReservationService에 만들지 않고 여기서 넣는다.
+        // 방금 만든 가게라 다른 예약과 겹칠 일이 없어 락도 필요 없다. 결제가 없으니 취소해도 카카오페이를 부르지 않는다
+        List<Reservation> reservations = VISITS.stream().map(visit -> {
+            TimeSlot slot = slots.get(today.plusDays(visit.day()).atTime(visit.hour(), 0));
+            return Reservation.hold(guests.get(visit.guest()), slot, visit.partySize(), bookedAt(slot, now));
+        }).toList();
+        reservationRepository.saveAll(reservations);
+        reservations.forEach(r -> reservationRepository.changeStatus(r.getId(), ReservationStatus.HOLD, ReservationStatus.CONFIRMED,
+                null, bookedAt(r.getTimeSlot(), now)));
+    }
+
+    // 이미 시작한 시간은 하루 전에 예약한 것으로 한다
+    private static LocalDateTime bookedAt(TimeSlot slot, LocalDateTime now) {
+        return now.isBefore(slot.startsAt()) ? now : slot.startsAt().minusDays(1);
+    }
+
+    private List<Member> guests() {
+        return GUESTS.stream().map(name -> member("demo-guest-%d@example.com".formatted(GUESTS.indexOf(name) + 1), name, Role.CUSTOMER)).toList();
+    }
+
     // 비밀번호는 아무도 모르는 값이라 이 계정으로 로그인할 수 없다. 방문자가 예시 식당을 바꾸지 못하게 한다
-    private Long createOwner() {
-        return memberService.signUp(new SignUpRequest(OWNER_EMAIL, UUID.randomUUID().toString(), "예시 사장님", "010-0000-0000", Role.OWNER)).id();
+    private Member member(String email, String name, Role role) {
+        return memberRepository.findByEmail(email).orElseGet(() -> {
+            memberService.signUp(new SignUpRequest(email, UUID.randomUUID().toString(), name, "010-0000-0000", role));
+            return memberRepository.findByEmail(email).orElseThrow();
+        });
     }
 
     private static CreateStoreRequest store(String name, String address, int number, String open, String close, int interval, int capacity,

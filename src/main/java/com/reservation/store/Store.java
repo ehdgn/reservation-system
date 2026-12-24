@@ -81,6 +81,10 @@ public class Store extends BaseTimeEntity {
     @Column(nullable = false)
     private LocalTime bookingOpenTime;
 
+    // 식당 목록과 인기 순위에 보일지. 체험 사장님의 예시 가게는 숨긴다 (DemoData)
+    @Column(nullable = false)
+    private boolean listed = true;
+
     // 매주 쉬는 요일. 가게 목록에서 가게마다 조회하지 않고 한 번에 가져온다
     // (컬렉션을 fetch join하면 페이지 나누기를 DB가 아니라 메모리에서 하게 되어 @BatchSize를 쓴다)
     @ElementCollection
@@ -146,6 +150,10 @@ public class Store extends BaseTimeEntity {
         if (days.size() >= DayOfWeek.values().length) throw new IllegalArgumentException("매일 쉴 수는 없습니다");
         closedDays.retainAll(days);
         closedDays.addAll(days);
+    }
+
+    public void unlist() {
+        listed = false;
     }
 
     public boolean isClosedOn(LocalDate date) {
