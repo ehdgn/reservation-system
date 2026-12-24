@@ -156,7 +156,7 @@ onSubmit(document.getElementById('signup-form'), async form => {
     await login(form.email, form.password);
 });
 // 체험 계정을 함께 쓰면 한 사람이 자리를 맡은 동안 다른 사람은 예약할 수 없다. 그래서 누를 때마다 새로 만든다
-// shortcut: 체험 계정을 지우지 않는다. 계정이 많이 쌓이면 오래된 것을 지우는 작업이 필요
+// 이 이메일 모양으로 체험 계정을 알아보고 하루 뒤에 지운다 (TrialCleaner). 바꾸면 그쪽도 함께 바꾼다
 const trialButtons = document.querySelectorAll('[data-trial]');
 trialButtons.forEach(button => button.addEventListener('click', async () => {
     trialButtons.forEach(other => other.disabled = true); // 둘을 이어서 누르면 계정이 두 개 생긴다

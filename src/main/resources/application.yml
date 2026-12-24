@@ -71,6 +71,7 @@ schedule:
   send-notices: "*/10 * * * * *"
   vacancies: "*/5 * * * * *"         # 빈자리 알림 (VacancyWatchService)
   clean-vacancies: "0 10 0 * * *"    # 매일 0시 10분
+  clean-trials: "0 40 * * * *"       # 매시 40분. 하루 지난 체험 계정 (TrialCleaner)
   notice-heartbeat: "*/30 * * * * *" # 열려 있는 알림 연결이 살아 있는지 확인 (NoticeStream)
 
 management:
