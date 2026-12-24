@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 import com.reservation.ApiTestSupport;
+import com.reservation.ReservationInvariants;
 import com.reservation.member.MemberRepository;
 import com.reservation.member.MemberService;
 import com.reservation.member.Role;
@@ -78,9 +79,10 @@ class DemoDataTest extends ApiTestSupport {
 
         long storeId = storeService.listByOwner(ownerId).getFirst().id();
         assertThat(count("stores")).isEqualTo(1);
+        ReservationInvariants.assertHold(jdbcTemplate, LocalDateTime.now(clock));
         assertThat(jdbcTemplate.queryForList("SELECT DISTINCT status FROM reservations", String.class)).containsExactly("CONFIRMED");
         assertThat(slotService.listByDate(storeId, LocalDate.of(2027, 3, 9))).filteredOn(slot -> slot.remaining() == 0)
-                .singleElement().extracting(slot -> slot.startTime().toString()).isEqualTo("18:00");
+                .extracting(slot -> slot.startTime().toString()).containsExactly("17:00", "17:30", "18:00", "18:30", "19:00"); // 90분 이용이라 앞뒤도 마감. 19:30부터 다시 받는다
         assertThat(storeService.list(PageRequest.of(0, 20))).isEmpty();
         assertThat(storeService.popular(4)).isEmpty();
         mockMvc.perform(get("/owner/stores/" + storeId).cookie(owner)).andExpect(status().isOk())

@@ -19,7 +19,7 @@ import com.reservation.payment.PaymentRepository;
 import com.reservation.payment.PaymentStatus;
 import com.reservation.payment.RefundPolicy;
 import com.reservation.slot.TimeSlot;
-import com.reservation.slot.TimeSlotRepository;
+import com.reservation.slot.SlotService;
 import com.reservation.store.Store;
 import com.reservation.store.StoreRepository;
 import lombok.RequiredArgsConstructor;
@@ -39,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReservationService {
 
     private final ReservationRepository reservationRepository;
-    private final TimeSlotRepository timeSlotRepository;
+    private final SlotService slotService;
     private final MemberRepository memberRepository;
     private final StoreRepository storeRepository;
     private final PaymentRepository paymentRepository;
@@ -51,10 +51,10 @@ public class ReservationService {
     public Long hold(Long memberId, Long slotId, int partySize) {
         LocalDateTime now = LocalDateTime.now(clock);
 
-        // 슬롯 행을 잠근 뒤 확인한다. 락 없이 "확인 → INSERT"를 하면 동시에 같은 값을 읽고 정원을 넘긴다 (2주차 실험).
+        // 이용 시간이 겹치는 슬롯 행을 잠근 뒤 확인한다. 락 없이 "확인 → INSERT"를 하면 동시에 같은 값을 읽고 정원을 넘긴다 (2주차 실험).
         // 중복 예약 확인도 이 락 안에서 해야 같은 회원의 동시 요청 두 개가 둘 다 통과하지 않는다
-        TimeSlot slot = timeSlotRepository.findByIdForUpdate(slotId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "슬롯 " + slotId));
+        List<TimeSlot> stay = slotService.lockStay(slotId);
+        TimeSlot slot = stay.getFirst();
         Store store = slot.getStore();
 
         if (!now.isBefore(slot.startsAt())) {
@@ -74,10 +74,9 @@ public class ReservationService {
         if (reservationRepository.existsActiveByMemberAndSlot(memberId, slotId, now)) {
             throw new BusinessException(ErrorCode.DUPLICATE_RESERVATION, "회원 " + memberId + ", 슬롯 " + slotId);
         }
-        long used = reservationRepository.sumActivePartySize(slotId, now);
-        if (used + partySize > slot.getCapacity()) {
-            throw new BusinessException(ErrorCode.SLOT_FULL,
-                    "slot=" + slotId + ", 정원=" + slot.getCapacity() + ", 사용=" + used + ", 요청=" + partySize);
+        int remaining = slotService.remaining(stay, now);
+        if (partySize > remaining) {
+            throw new BusinessException(ErrorCode.SLOT_FULL, "slot=" + slotId + ", 남은 자리=" + remaining + ", 요청=" + partySize);
         }
 
         // 회원 행을 잠가, 같은 손님이 다른 시간대를 동시에 눌러도 한 줄로 세운다. 슬롯 락은 시간대마다 따로라 이 경우를 막지 못한다
@@ -221,7 +220,8 @@ public class ReservationService {
         // 예약 → 슬롯 순서로 잠근다: 다른 상태 변경도 예약을 바꾸면서 외래키 확인으로 슬롯을 잠그므로, 순서가 다르면 데드락이 난다
         Reservation reservation = reservationRepository.findByIdForUpdate(reservationId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "예약 " + reservationId));
-        timeSlotRepository.findByIdForUpdate(reservation.getTimeSlot().getId());
+        // 겹치는 시간대를 예약하는 손님도 막아야 하므로 hold와 똑같이 이용 시간 전체를 잠근다
+        slotService.lockStay(reservation.getTimeSlot().getId());
         LocalDateTime now = LocalDateTime.now(clock);
         boolean confirmed = reservationRepository.changeStatus(
                 reservationId, ReservationStatus.HOLD, ReservationStatus.CONFIRMED, null, now) == 1;

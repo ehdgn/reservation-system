@@ -2,6 +2,7 @@ package com.reservation.reservation;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,26 +23,25 @@ import org.springframework.transaction.annotation.Transactional;
 // 기준 시각(:now)은 항상 앱의 Clock에서 받는다 (DB의 NOW()와 섞으면 테스트에서 시간을 고정할 수 없다)
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
 
-    // idx_reservations_slot_status (time_slot_id, status) 인덱스를 탄다
-    @Query("""
-            select coalesce(sum(r.partySize), 0)
-            from Reservation r
-            where r.timeSlot.id = :slotId
-              and (r.status = com.reservation.reservation.ReservationStatus.CONFIRMED
-                   or (r.status = com.reservation.reservation.ReservationStatus.HOLD and r.holdExpiresAt > :now))
-            """)
-    long sumActivePartySize(@Param("slotId") Long slotId, @Param("now") LocalDateTime now);
+    // 자리를 차지하는 예약 = 유효 예약 + 방문 완료. 방문 처리한 손님은 아직 앉아 있어 다음 시간대의 자리를 쓴다.
+    // 노쇼는 오지 않았으니 자리가 난다
+    String SEATED = """
+            (r.status in (com.reservation.reservation.ReservationStatus.CONFIRMED, com.reservation.reservation.ReservationStatus.VISITED)
+             or (r.status = com.reservation.reservation.ReservationStatus.HOLD and r.holdExpiresAt > :now))
+            """;
+
+    // 가게의 하루 중 [from, to]에 시작하는 예약 인원을 시간대별로. 예약이 없는 시간대는 결과에 나오지 않는다.
+    // uk_time_slots_store_date_time으로 시간대를 찾고 idx_reservations_slot_status로 예약을 찾는다
+    @Query("select s.id as slotId, s.startTime as startTime, sum(r.partySize) as used from Reservation r join r.timeSlot s"
+            + " where s.store.id = :storeId and s.slotDate = :date and s.startTime between :from and :to and " + SEATED
+            + " group by s.id, s.startTime")
+    List<SlotUsage> sumSeatedBetween(@Param("storeId") Long storeId, @Param("date") LocalDate date,
+                                     @Param("from") LocalTime from, @Param("to") LocalTime to, @Param("now") LocalDateTime now);
 
     // 여러 슬롯의 사용 인원을 한 번에 (슬롯 목록 조회에서 N+1을 피하려고). 예약이 없는 슬롯은 결과에 나오지 않는다
-    @Query("""
-            select r.timeSlot.id as slotId, sum(r.partySize) as used
-            from Reservation r
-            where r.timeSlot.id in :slotIds
-              and (r.status = com.reservation.reservation.ReservationStatus.CONFIRMED
-                   or (r.status = com.reservation.reservation.ReservationStatus.HOLD and r.holdExpiresAt > :now))
-            group by r.timeSlot.id
-            """)
-    List<SlotUsage> sumActivePartySizeBySlotIds(@Param("slotIds") List<Long> slotIds, @Param("now") LocalDateTime now);
+    @Query("select s.id as slotId, s.startTime as startTime, sum(r.partySize) as used from Reservation r join r.timeSlot s"
+            + " where s.id in :slotIds and " + SEATED + " group by s.id, s.startTime")
+    List<SlotUsage> sumSeatedBySlotIds(@Param("slotIds") List<Long> slotIds, @Param("now") LocalDateTime now);
 
     // 같은 회원·같은 슬롯에 유효 예약이 이미 있나 (불변식 2). 취소·만료된 예약은 남아 있어야 해서 UNIQUE 제약으로 못 막는다
     @Query("""
@@ -160,6 +160,8 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
     interface SlotUsage {
         Long getSlotId();
+
+        LocalTime getStartTime();
 
         Long getUsed();
     }

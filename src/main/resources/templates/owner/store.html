@@ -6,7 +6,7 @@
 <main class="container" id="owner-store" th:data-store-id="${store.id}">
     <h1 th:text="${store.name}">가게</h1>
     <p><a th:href="@{/stores/{id}(id=${store.id},date=${date.isBefore(today)} ? ${today} : ${date})}">손님 화면 보기</a></p>
-    <p th:unless="${store.listed}" class="notice">체험용 예시 가게라 식당 목록에는 보이지 않습니다. 내일 18:00는 자리가 모두 찼습니다. 다른 브라우저에서 손님으로 체험하며 위 주소를 열어 빈자리 알림을 신청한 뒤, 여기서 예약 하나를 취소해 보세요. 어제 예약에서는 방문과 노쇼 처리를 해 볼 수 있습니다.</p>
+    <p th:unless="${store.listed}" class="notice">체험용 예시 가게라 식당 목록에는 보이지 않습니다. 내일 18:00는 자리가 모두 찼고, 90분 동안 이용하므로 17:00부터 19:00까지 모두 마감입니다. 다른 브라우저에서 손님으로 체험하며 위 주소를 열어 빈자리 알림을 신청한 뒤, 여기서 예약 하나를 취소해 보세요. 어제 예약에서는 방문과 노쇼 처리를 해 볼 수 있습니다.</p>
     <form class="day-picker day-moves" method="get">
         <a class="btn btn-outline-primary" th:href="@{/owner/stores/{id}(id=${store.id},date=${date.minusDays(1)})}">전날</a>
         <label class="visually-hidden" for="date">날짜</label>
@@ -16,6 +16,7 @@
     </form>
     <h2 th:text="|${#temporals.format(date, 'M월 d일 (E)')} 예약|">3월 8일 (월) 예약</h2>
     <p class="day-summary" th:unless="${slots.empty}" th:text="${teams == 0} ? '확정된 예약이 없습니다.' : |손님 ${teams}팀, 모두 ${guests}명|">손님 2팀, 모두 4명</p>
+    <p class="form-text" th:if="${store.stayMinutes > store.slotIntervalMinutes and !slots.empty}" th:text="|이용 시간이 ${store.stayMinutes}분이라, 남은 자리는 앞뒤 시간 손님과 겹치는 자리까지 빼고 보여줍니다.|">이용 시간이 90분이라, 남은 자리는 앞뒤 시간 손님과 겹치는 자리까지 빼고 보여줍니다.</p>
     <p class="form-error" role="alert" hidden></p>
 
     <div th:if="${!store.closedDays.contains(date.dayOfWeek) and !date.isBefore(today)}" class="holiday" th:with="off=${store.holidays.contains(date)}">

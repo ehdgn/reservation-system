@@ -19,6 +19,8 @@ public record CreateStoreRequest(
         @NotNull LocalTime openTime,
         @NotNull LocalTime closeTime,
         @Min(10) @Max(240) int slotIntervalMinutes,
+        // 보내지 않으면 예약 간격과 같다
+        @Min(10) @Max(360) Integer stayMinutes,
         @Positive @Max(500) int defaultCapacity,
         @Positive @Max(20) int maxPartySize,
         // 0원이면 결제할 것이 없어 예약이 확정되지 못한다. 예약금은 노쇼 방지의 핵심이라 최소 금액을 둔다

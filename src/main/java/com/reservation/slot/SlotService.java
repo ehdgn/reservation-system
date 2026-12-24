@@ -6,8 +6,10 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -19,6 +21,7 @@ import com.reservation.store.StoreRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -78,6 +81,44 @@ public class SlotService {
         return newSlots.size();
     }
 
+    // 예약이 차지하는 시간대(시작 시각부터 이용 시간이 끝날 때까지)를 모두 잠근다. 첫 번째가 예약하는 시간대.
+    // 두 예약의 이용 시간이 겹치면, 늦게 시작하는 쪽의 시간대를 둘 다 잠그게 되어 반드시 한 줄로 선다.
+    // 항상 이른 시간부터 잠근다. 순서가 다르면 서로가 가진 시간대를 기다리는 데드락이 난다
+    @Transactional(propagation = Propagation.MANDATORY) // 부른 쪽의 트랜잭션이 끝날 때까지 잠가야 의미가 있다
+    public List<TimeSlot> lockStay(Long slotId) {
+        TimeSlot slot = timeSlotRepository.findByIdForUpdate(slotId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "슬롯 " + slotId));
+        List<TimeSlot> stay = new ArrayList<>(List.of(slot));
+        stay.addAll(timeSlotRepository.findFollowingForUpdate(
+                slot.getStore().getId(), slot.getSlotDate(), slot.getStartTime(), slot.lastSeatedMinute()));
+        return stay;
+    }
+
+    // lockStay로 잠근 시간대에 지금 더 앉을 수 있는 인원
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int remaining(List<TimeSlot> stay, LocalDateTime now) {
+        TimeSlot slot = stay.getFirst();
+        return remaining(slot, stay, reservationRepository.sumSeatedBetween(slot.getStore().getId(), slot.getSlotDate(),
+                slot.earliestStillSeated(), slot.lastSeatedMinute(), now));
+    }
+
+    // 이용하는 동안 가장 붐비는 순간의 남은 자리. 인원은 누군가 새로 올 때만 늘어나므로 시간대의 시작 시각만 보면 된다.
+    // 자리를 세는 곳은 여기뿐이다: 예약, 남은 자리 표시, 정원 변경, 빈자리 알림이 모두 이 계산을 쓴다
+    private static int remaining(TimeSlot slot, List<TimeSlot> daySlots, List<ReservationRepository.SlotUsage> usages) {
+        return daySlots.stream()
+                .filter(s -> !s.getStartTime().isBefore(slot.getStartTime()) && !s.getStartTime().isAfter(slot.lastSeatedMinute()))
+                .mapToInt(s -> s.getCapacity() - seatedAt(s, usages))
+                .min().orElseThrow();
+    }
+
+    // 이 시간대가 시작할 때 앉아 있는 인원: 이 시간에 온 손님 + 앞 시간에 와서 아직 이용 중인 손님
+    private static int seatedAt(TimeSlot slot, List<ReservationRepository.SlotUsage> usages) {
+        return (int) usages.stream()
+                .filter(u -> !u.getStartTime().isBefore(slot.earliestStillSeated()) && !u.getStartTime().isAfter(slot.getStartTime()))
+                .mapToLong(ReservationRepository.SlotUsage::getUsed).sum();
+    }
+
+    // 이 시간대에 앉는 예약은 모두 lockStay로 이 행을 잠그므로 여기서는 한 행만 잠가도 된다.
     // 정원을 줄이면 초과 예약이 생길 수 있어 예약 생성과 같은 슬롯 락을 잡는다 (PLAN.md 4장 전이표: "정원을 줄이는 작업"은 락 필요).
     // 락이 없으면 "유효 인원 확인 → 정원 변경" 사이에 예약이 끼어들 수 있다
     @Transactional
@@ -90,51 +131,57 @@ public class SlotService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "가게 " + storeId + "의 사장님이 아닙니다");
         }
 
-        long used = reservationRepository.sumActivePartySize(slotId, now);
+        int used = seatedAt(slot, reservationRepository.sumSeatedBetween(storeId, slot.getSlotDate(),
+                slot.earliestStillSeated(), slot.getStartTime(), now));
         if (capacity < used) {
-            throw new BusinessException(ErrorCode.CAPACITY_BELOW_RESERVED, "유효 예약 " + used + "명, 요청 정원 " + capacity);
+            throw new BusinessException(ErrorCode.CAPACITY_BELOW_RESERVED, "이 시간에 앉아 있을 손님 " + used + "명, 요청 정원 " + capacity);
         }
         slot.changeCapacity(capacity);
-        return new SlotResponse(slot.getId(), slot.getSlotDate(), slot.getStartTime(), capacity, (int) (capacity - used));
+        return responses(timeSlotRepository.findByStoreIdAndSlotDateOrderByStartTime(storeId, slot.getSlotDate()), now).stream()
+                .filter(s -> s.id().equals(slotId)).findFirst().orElseThrow();
     }
 
     // 슬롯 번호 → 지금 예약할 수 있는 자리 수. 꽉 찼거나, 쉬는 날이거나, 예약이 아직 열리지 않은 슬롯은 들어 있지 않다
     @Transactional(readOnly = true)
     public Map<Long, Integer> bookableSeats(List<Long> slotIds) {
         LocalDateTime now = LocalDateTime.now(clock);
-        Map<Long, Long> used = usedBySlot(slotIds, now);
-        return timeSlotRepository.findWithStoreByIdIn(slotIds).stream()
-                .filter(slot -> slot.getCapacity() > used.getOrDefault(slot.getId(), 0L))
-                .filter(slot -> now.isBefore(slot.startsAt()) && !slot.getStore().isClosedOn(slot.getSlotDate())
-                        && !now.isBefore(slot.getStore().bookingOpensAt(slot.getSlotDate())))
-                .collect(Collectors.toMap(TimeSlot::getId, slot -> slot.getCapacity() - used.getOrDefault(slot.getId(), 0L).intValue()));
-    }
+        List<TimeSlot> sameDay = timeSlotRepository.findSameDayWithStore(slotIds);
+        Map<Long, ReservationRepository.SlotUsage> usages = reservationRepository
+                .sumSeatedBySlotIds(sameDay.stream().map(TimeSlot::getId).toList(), now).stream()
+                .collect(Collectors.toMap(ReservationRepository.SlotUsage::getSlotId, usage -> usage));
 
-    // 슬롯마다 합계 쿼리를 따로 보내면 슬롯 수만큼 쿼리가 나간다(N+1). 한 번의 GROUP BY 쿼리로 모든 슬롯의 사용 인원을 가져온다
-    private Map<Long, Long> usedBySlot(List<Long> slotIds, LocalDateTime now) {
-        return reservationRepository.sumActivePartySizeBySlotIds(slotIds, now).stream()
-                .collect(Collectors.toMap(ReservationRepository.SlotUsage::getSlotId, ReservationRepository.SlotUsage::getUsed));
+        Set<Long> wanted = Set.copyOf(slotIds);
+        Map<Long, Integer> seats = new HashMap<>();
+        sameDay.stream().collect(Collectors.groupingBy(slot -> List.of(slot.getStore().getId(), slot.getSlotDate()))).values().forEach(day -> {
+            List<ReservationRepository.SlotUsage> dayUsages = day.stream().map(slot -> usages.get(slot.getId())).filter(Objects::nonNull).toList();
+            for (TimeSlot slot : day) {
+                Store store = slot.getStore();
+                if (!wanted.contains(slot.getId()) || !now.isBefore(slot.startsAt()) || store.isClosedOn(slot.getSlotDate())
+                        || now.isBefore(store.bookingOpensAt(slot.getSlotDate()))) continue;
+                int remaining = remaining(slot, day, dayUsages);
+                if (remaining > 0) seats.put(slot.getId(), remaining);
+            }
+        });
+        return seats;
     }
 
     @Transactional(readOnly = true)
     public List<SlotResponse> listByDate(Long storeId, LocalDate date) {
-        if (!storeRepository.existsById(storeId)) {
-            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "가게 " + storeId);
-        }
+        // existsById 대신 읽어 둔다: 이용 시간을 알아야 하므로 어차피 필요하다
+        storeRepository.findById(storeId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "가게 " + storeId));
         List<TimeSlot> slots = timeSlotRepository.findByStoreIdAndSlotDateOrderByStartTime(storeId, date);
-        if (slots.isEmpty()) {
-            return List.of();
-        }
+        return slots.isEmpty() ? List.of() : responses(slots, LocalDateTime.now(clock));
+    }
 
-        Map<Long, Long> usedBySlot = usedBySlot(slots.stream().map(TimeSlot::getId).toList(), LocalDateTime.now(clock));
-
-        return slots.stream()
-                .map(slot -> {
-                    int used = usedBySlot.getOrDefault(slot.getId(), 0L).intValue();
-                    // 정원을 줄인 직후 등으로 사용 인원이 정원보다 많아도 음수로 보여주지 않는다
-                    int remaining = Math.max(0, slot.getCapacity() - used);
-                    return new SlotResponse(slot.getId(), slot.getSlotDate(), slot.getStartTime(), slot.getCapacity(), remaining);
-                })
+    // 하루치 슬롯 전체를 받는다. 슬롯마다 합계 쿼리를 보내면 N+1이 되므로 한 번의 GROUP BY 쿼리로 가져온다
+    private List<SlotResponse> responses(List<TimeSlot> daySlots, LocalDateTime now) {
+        List<ReservationRepository.SlotUsage> usages = reservationRepository
+                .sumSeatedBySlotIds(daySlots.stream().map(TimeSlot::getId).toList(), now);
+        return daySlots.stream()
+                // 노쇼를 방문으로 고치면 정원을 넘을 수도 있다. 그래도 음수로 보여주지 않는다
+                .map(slot -> new SlotResponse(slot.getId(), slot.getSlotDate(), slot.getStartTime(), slot.endTime(), slot.getCapacity(),
+                        Math.max(0, remaining(slot, daySlots, usages))))
                 .toList();
     }
 }

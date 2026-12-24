@@ -65,6 +65,11 @@ public class Store extends BaseTimeEntity {
     @Column(nullable = false)
     private int slotIntervalMinutes;
 
+    // 손님 한 팀의 이용 시간. 예약은 시작 시각부터 이 시간만큼 자리를 차지한다 (SlotService.remaining).
+    // 바꾸면 이미 받은 예약끼리 겹쳐 정원을 넘을 수 있어, 등록한 뒤에는 바꾸지 않는다
+    @Column(nullable = false)
+    private int stayMinutes;
+
     @Column(nullable = false)
     private int defaultCapacity;
 
@@ -111,6 +116,7 @@ public class Store extends BaseTimeEntity {
             LocalTime openTime,
             LocalTime closeTime,
             int slotIntervalMinutes,
+            Integer stayMinutes,
             int defaultCapacity,
             int maxPartySize,
             int depositPerPerson,
@@ -127,6 +133,7 @@ public class Store extends BaseTimeEntity {
         // shortcut: 자정을 넘겨 영업하는 가게(예: 18:00~02:00)는 지원하지 않는다. 필요해지면 종료 시각에 "다음 날" 개념을 추가
         if (!openTime.isBefore(closeTime)) throw new IllegalArgumentException("영업 시작은 종료보다 빨라야 합니다: " + openTime + "~" + closeTime);
         if (slotIntervalMinutes <= 0) throw new IllegalArgumentException("슬롯 간격은 0보다 커야 합니다: " + slotIntervalMinutes);
+        if (stayMinutes != null && stayMinutes <= 0) throw new IllegalArgumentException("이용 시간은 0보다 커야 합니다: " + stayMinutes);
         if (defaultCapacity <= 0) throw new IllegalArgumentException("기본 정원은 0보다 커야 합니다: " + defaultCapacity);
         if (maxPartySize <= 0) throw new IllegalArgumentException("최대 인원은 0보다 커야 합니다: " + maxPartySize);
 
@@ -137,6 +144,7 @@ public class Store extends BaseTimeEntity {
         this.openTime = openTime;
         this.closeTime = closeTime;
         this.slotIntervalMinutes = slotIntervalMinutes;
+        this.stayMinutes = stayMinutes == null ? slotIntervalMinutes : stayMinutes;
         this.defaultCapacity = defaultCapacity;
         this.maxPartySize = maxPartySize;
         this.depositPerPerson = depositPerPerson;
@@ -176,13 +184,13 @@ public class Store extends BaseTimeEntity {
         return slotDate.minusDays(daysBefore).atTime(openTime);
     }
 
-    // 영업 시작부터 간격마다 슬롯을 만들되, 슬롯이 영업 종료 전에 끝나는 것만 (11:00~22:00, 60분 → 11:00 ... 21:00).
+    // 영업 시작부터 간격마다 슬롯을 만들되, 손님이 영업 종료 전에 나가는 것만 (11:00~22:00, 60분 간격, 90분 이용 → 11:00 ... 20:00).
     // LocalTime에 분을 더하면 자정을 넘을 때 00:30처럼 되돌아가 반복이 끝나지 않을 수 있어, "하루 중 몇 분째"인 정수로 계산한다
     public List<LocalTime> slotStartTimes() {
         int open = openTime.toSecondOfDay() / 60;
         int close = closeTime.toSecondOfDay() / 60;
         List<LocalTime> starts = new ArrayList<>();
-        for (int start = open; start + slotIntervalMinutes <= close; start += slotIntervalMinutes) {
+        for (int start = open; start + stayMinutes <= close; start += slotIntervalMinutes) {
             starts.add(LocalTime.ofSecondOfDay(start * 60L));
         }
         return starts;

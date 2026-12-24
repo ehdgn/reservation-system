@@ -14,6 +14,8 @@ const BASE = 'http://app:8080';
 const VUS = Number(__ENV.VUS || 1000);
 const QUEUE = __ENV.QUEUE !== 'off';
 const STORES = Number(__ENV.STORES || 1); // 같은 시각에 열리는 인기 가게 수. 손님은 고르게 나뉜다
+const STAY = Number(__ENV.STAY || 60);    // 이용 시간(분). 예약 간격(60분)보다 길면 시간대끼리 자리가 겹친다
+const TIMES = Number(__ENV.TIMES || 1);   // 노리는 시간대 수. 18:00, 19:00, ... 에 고르게 나뉜다
 const ARRIVE = 20;    // 오픈 전 이 시간(초) 동안 나눠서 들어온다
 const LEAD = 25;      // setup이 끝나고 오픈까지
 const SPIKE = 10;     // 오픈 뒤 이 시간(초) 동안의 구경 손님만 따로 센다
@@ -50,7 +52,7 @@ const kst = (ms) => new Date(ms + 9 * 3600 * 1000).toISOString();
 
 function createStore(name, openTime, date) {
     const store = http.post(`${BASE}/api/v1/stores`, JSON.stringify({
-        name, address: '서울 마포구 합정동', phone: '02-000-0000', openTime: '11:00', closeTime: '22:00', slotIntervalMinutes: 60,
+        name, address: '서울 마포구 합정동', phone: '02-000-0000', openTime: '11:00', closeTime: '22:00', slotIntervalMinutes: 60, stayMinutes: STAY,
         defaultCapacity: 20, maxPartySize: 6, depositPerPerson: 5000, bookingOpenDaysBefore: 14, bookingOpenTime: openTime,
     }), auth(users.owner));
     if (store.status !== 201) throw new Error(`가게 생성 실패: ${store.status} ${store.body}`);
@@ -67,15 +69,17 @@ export function setup() {
     const quietId = createStore('서촌 비빔밥', '00:00:00', date);
     const hot = [...Array(STORES)].map(() => {
         const storeId = createStore('합정 국밥', QUEUE ? kst(openAt).slice(11, 19) : '00:00:00', date);
-        const slot = http.get(`${BASE}/api/v1/stores/${storeId}/slots?date=${date}`).json().find((s) => s.startTime.startsWith('18:00'));
-        return { storeId, slotId: slot.id };
+        const slots = http.get(`${BASE}/api/v1/stores/${storeId}/slots?date=${date}`).json().filter((s) => s.startTime >= '18:00');
+        return { storeId, slotIds: slots.slice(0, TIMES).map((s) => s.id) };
     });
     return { openAt, date, hot, quietId };
 }
 
 export function buy(data) {
     const session = users.customers[exec.scenario.iterationInTest];
-    const { storeId, slotId } = data.hot[exec.scenario.iterationInTest % STORES];
+    const turn = exec.scenario.iterationInTest;
+    const { storeId, slotIds } = data.hot[turn % STORES];
+    const slotId = slotIds[Math.floor(turn / STORES) % slotIds.length];
     sleep(Math.random() * ARRIVE);
 
     let ticket = http.post(`${BASE}/api/v1/stores/${storeId}/queue-tickets`, null, auth(session));

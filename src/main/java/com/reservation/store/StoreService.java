@@ -48,6 +48,7 @@ public class StoreService {
                 .openTime(request.openTime())
                 .closeTime(request.closeTime())
                 .slotIntervalMinutes(request.slotIntervalMinutes())
+                .stayMinutes(request.stayMinutes())
                 .defaultCapacity(request.defaultCapacity())
                 .maxPartySize(request.maxPartySize())
                 .depositPerPerson(request.depositPerPerson())
@@ -58,7 +59,7 @@ public class StoreService {
         // 영업 시간은 나중에 바꿀 수 없으므로, 예약을 한 건도 받을 수 없는 설정은 등록할 때 막는다
         List<LocalTime> starts = store.slotStartTimes();
         if (starts.isEmpty()) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "예약 간격이 영업 시간보다 깁니다");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "이용 시간이 영업 시간보다 깁니다");
         }
         if (request.bookingOpenDaysBefore() == 0 && !request.bookingOpenTime().isBefore(starts.getLast())) {
             throw new BusinessException(ErrorCode.INVALID_INPUT,

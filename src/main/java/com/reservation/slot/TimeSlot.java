@@ -60,6 +60,30 @@ public class TimeSlot extends BaseTimeEntity {
         return slotDate.atTime(startTime);
     }
 
+    // 화면에 "19:30까지"로 보여준다
+    public LocalTime endTime() {
+        return startTime.plusMinutes(store.getStayMinutes());
+    }
+
+    // 이 시간에 온 손님이 앉아 있는 마지막 분 (18:00에 와서 90분 이용 → 19:29. 19:30에는 자리가 비어 있다)
+    public LocalTime lastSeatedMinute() {
+        return minuteOfDay(minuteOfDay(startTime) + store.getStayMinutes() - 1);
+    }
+
+    // 이 시간이 되었을 때 아직 앉아 있을 수 있는 가장 이른 손님의 시작 시각 (19:00, 90분 이용 → 17:31)
+    public LocalTime earliestStillSeated() {
+        return minuteOfDay(minuteOfDay(startTime) - store.getStayMinutes() + 1);
+    }
+
+    // LocalTime에 분을 더하고 빼면 자정을 넘을 때 반대쪽으로 돌아가므로 그날 안으로 자른다
+    private static LocalTime minuteOfDay(int minute) {
+        return LocalTime.ofSecondOfDay(Math.clamp(minute, 0, 24 * 60 - 1) * 60L);
+    }
+
+    private static int minuteOfDay(LocalTime time) {
+        return time.toSecondOfDay() / 60;
+    }
+
     // "현재 유효 예약 인원보다 작게 못 줄임"은 DB를 봐야 알 수 있어 서비스가 슬롯 락 안에서 확인한다. 여기서는 절대 규칙만
     public void changeCapacity(int capacity) {
         if (capacity <= 0) throw new IllegalArgumentException("정원은 0보다 커야 합니다: " + capacity);

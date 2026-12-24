@@ -30,6 +30,19 @@ class StoreTest {
         assertThat(store.slotStartTimes()).containsExactly(LocalTime.of(11, 0), LocalTime.of(12, 0));
     }
 
+    // 60분마다 받지만 90분 머문다: 21:00에 앉으면 22:30이라 마지막은 20:00
+    @Test
+    void last_guest_leaves_before_closing() {
+        Store store = Store.builder()
+                .owner(new Member("owner@test.com", "hash", "사장님", "010-0000-0000", Role.OWNER))
+                .name("식당").openTime(LocalTime.of(11, 0)).closeTime(LocalTime.of(22, 0))
+                .slotIntervalMinutes(60).stayMinutes(90)
+                .defaultCapacity(20).maxPartySize(6).bookingOpenTime(LocalTime.of(10, 0))
+                .build();
+
+        assertThat(store.slotStartTimes()).endsWith(LocalTime.of(20, 0));
+    }
+
     @Test
     void late_closing_store_does_not_wrap_past_midnight() {
         // LocalTime에 분을 더하는 방식이면 23:30 + 60분 = 00:30으로 되돌아가 반복이 끝나지 않을 수 있는 경우

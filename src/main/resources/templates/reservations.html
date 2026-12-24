@@ -25,7 +25,7 @@
         <div class="ticket-main">
             <h2><a th:href="@{/stores/{id}(id=${r.storeId})}" th:text="${r.storeName}">가게</a></h2>
             <p class="ticket-time" th:text="|${#temporals.format(r.slotDate, 'M월 d일 (E)')} ${r.startTime}|">3월 8일 (월) 18:00</p>
-            <p th:text="|${r.partySize}명, 예약금 ${#numbers.formatInteger(r.depositAmount, 1, 'COMMA')}원|">2명, 예약금 10,000원</p>
+            <p th:text="|${r.partySize}명, ${r.endTime}까지 이용, 예약금 ${#numbers.formatInteger(r.depositAmount, 1, 'COMMA')}원|">2명, 19:30까지 이용, 예약금 10,000원</p>
         </div>
         <div class="ticket-stub" th:switch="${s}">
             <p th:case="'HOLD'"><strong>결제 대기</strong>

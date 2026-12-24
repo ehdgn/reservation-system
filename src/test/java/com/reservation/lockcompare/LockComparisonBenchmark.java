@@ -174,7 +174,8 @@ class LockComparisonBenchmark {
     // 모든 방식이 공통으로 하는 일: 남은 자리 확인 → 예약 저장
     private void reserve(TimeSlot slot, long memberId) {
         LocalDateTime now = now();
-        long used = reservationRepository.sumActivePartySize(slot.getId(), now);
+        long used = reservationRepository.sumSeatedBySlotIds(List.of(slot.getId()), now).stream()
+                .mapToLong(ReservationRepository.SlotUsage::getUsed).sum();
         if (used + 1 > slot.getCapacity()) {
             throw new BusinessException(ErrorCode.SLOT_FULL, "slot " + slot.getId());
         }

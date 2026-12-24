@@ -158,7 +158,7 @@ class PaymentApiTest extends ApiTestSupport {
                 return booking;
             });
             assertThatThrownBy(() -> rival.get(30, TimeUnit.SECONDS)).hasRootCauseInstanceOf(BusinessException.class)
-                    .hasMessageContaining("정원=2, 사용=2"); // 마감으로 거절
+                    .hasMessageContaining("남은 자리=0"); // 마감으로 거절
         }
 
         assertState("CONFIRMED", "APPROVED", 0);

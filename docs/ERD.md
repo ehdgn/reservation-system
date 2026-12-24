@@ -40,6 +40,7 @@ erDiagram
         time open_time
         time close_time
         int slot_interval_minutes
+        int stay_minutes
         int default_capacity
         int max_party_size
         int deposit_per_person
@@ -118,6 +119,7 @@ erDiagram
 | open_time | TIME | NOT NULL | 영업 시작 |
 | close_time | TIME | NOT NULL | 영업 종료 |
 | slot_interval_minutes | INT | NOT NULL | 슬롯 간격 (예: 60) |
+| stay_minutes | INT | NOT NULL | 손님 한 팀의 이용 시간 (V11, 예: 90). 예약은 시작 시각부터 이 시간만큼 자리를 차지함. 바꾸면 이미 받은 예약끼리 겹쳐 정원을 넘을 수 있어 등록한 뒤에는 바꾸지 않음 |
 | default_capacity | INT | NOT NULL | 슬롯을 만들 때 쓰는 기본 정원 |
 | max_party_size | INT | NOT NULL | 예약 1건 최대 인원 (예: 6) |
 | deposit_per_person | INT | NOT NULL | 1인당 예약금 |
@@ -138,11 +140,13 @@ erDiagram
 | store_id | BIGINT | NOT NULL, FK → store | |
 | slot_date | DATE | NOT NULL | |
 | start_time | TIME | NOT NULL | |
-| capacity | INT | NOT NULL | 이 슬롯의 정원(인원 수). 기본값은 가게 설정에서 복사하고 슬롯별로 바꿀 수 있음 |
+| capacity | INT | NOT NULL | 이 시각에 앉아 있을 수 있는 인원 수. 기본값은 가게 설정에서 복사하고 슬롯별로 바꿀 수 있음 |
 
 - 예약된 인원(`reserved`)은 저장하지 않아요. 유효 예약의 합계로 계산해요 (PLAN.md 5장, 카운터 도입은 측정 후 결정).
-- 정원 변경은 슬롯 행을 잠근 상태에서 "새 정원 ≥ 현재 유효 예약 인원"일 때만 허용해요.
-- 동시 예약의 락 대상은 항상 이 슬롯 행이에요.
+- 이용 시간이 간격보다 길면 앞 슬롯 손님이 아직 앉아 있어요. 그래서 남은 자리는 이용하는 동안 거치는 슬롯마다 "정원 - 앉아 있는 인원"을 구한 뒤 **가장 작은 값**이에요 (`SlotService.remaining`). 끝나는 시각은 `start_time + stay_minutes`로 계산하고 저장하지 않아요.
+- 앉아 있는 인원에는 방문 완료(`VISITED`)도 세요. 노쇼는 세지 않아요.
+- 정원 변경은 슬롯 행을 잠근 상태에서 "새 정원 ≥ 그 시각에 앉아 있을 인원"일 때만 허용해요.
+- 동시 예약의 락 대상은 이용하는 동안 거치는 슬롯 행 전부예요. 항상 이른 시각부터 잠가 데드락을 막아요.
 - 낙관적 락 실험(4주차)에서 `version BIGINT` 컬럼을 추가할 수 있어요.
 
 ### reservation

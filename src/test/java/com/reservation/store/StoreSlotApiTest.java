@@ -99,6 +99,17 @@ class StoreSlotApiTest extends ApiTestSupport {
         createStoreRequest(owner, sameDay.replace("10:00", "20:59")).andExpect(status().isCreated());
     }
 
+    @Test
+    void stay_defaults_to_the_booking_interval_and_is_validated() throws Exception {
+        Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
+        String stay = STORE_JSON.replace("\"slotIntervalMinutes\":60", "\"slotIntervalMinutes\":60,\"stayMinutes\":%d");
+
+        createStoreRequest(owner, STORE_JSON).andExpect(status().isCreated()).andExpect(jsonPath("$.stayMinutes").value(60));
+        createStoreRequest(owner, stay.formatted(90)).andExpect(status().isCreated()).andExpect(jsonPath("$.stayMinutes").value(90));
+        createStoreRequest(owner, stay.formatted(0)).andExpect(status().isBadRequest());
+        createStoreRequest(owner, stay.formatted(300).replace("22:00", "15:00")).andExpect(status().isBadRequest()); // 영업 시간보다 길다
+    }
+
     private ResultActions createStoreRequest(Cookie owner, String json) throws Exception {
         return mockMvc.perform(post("/api/v1/stores").cookie(owner).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json));
     }

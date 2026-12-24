@@ -58,7 +58,8 @@ function setUp() {
             return;
         }
         const amount = (deposit * Number(party.value)).toLocaleString('ko-KR');
-        document.getElementById('booking-cost').textContent = `${party.value}명, 예약금 ${amount}원`;
+        document.getElementById('booking-cost').textContent = slot
+            ? `${party.value}명, ${slot.dataset.end}까지 이용, 예약금 ${amount}원` : `${party.value}명, 예약금 ${amount}원`;
     }
 
     function refreshButton() {

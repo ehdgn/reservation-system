@@ -15,11 +15,15 @@ public final class ReservationInvariants {
     // 유효 예약 = CONFIRMED 또는 만료 전 HOLD (앱 쿼리와 같은 정의)
     private static final String ACTIVE = "(r.status = 'CONFIRMED' OR (r.status = 'HOLD' AND r.hold_expires_at > ?))";
 
-    // 불변식 1·3: 유효 예약 인원 합계 <= 정원
+    // 불변식 1·3: 그 시각에 앉아 있는 인원(앞 시간대에 와서 아직 이용 중인 손님 포함) <= 정원.
+    // 인원은 누군가 새로 올 때만 늘어나므로 시간대의 시작 시각마다 확인하면 충분하다
     private static final String OVERBOOKED_SLOTS = """
             SELECT s.id, s.capacity, SUM(r.party_size) AS used
-            FROM time_slots s JOIN reservations r ON r.time_slot_id = s.id
-            WHERE %s
+            FROM time_slots s JOIN stores t ON t.id = s.store_id
+            JOIN time_slots a ON a.store_id = s.store_id AND a.slot_date = s.slot_date AND a.start_time <= s.start_time
+                AND TIME_TO_SEC(s.start_time) - TIME_TO_SEC(a.start_time) < t.stay_minutes * 60
+            JOIN reservations r ON r.time_slot_id = a.id
+            WHERE (%s OR r.status = 'VISITED')
             GROUP BY s.id, s.capacity
             HAVING SUM(r.party_size) > s.capacity
             """.formatted(ACTIVE);

@@ -18,6 +18,7 @@ public record StoreResponse(
         LocalTime openTime,
         LocalTime closeTime,
         int slotIntervalMinutes,
+        int stayMinutes,
         int defaultCapacity,
         int maxPartySize,
         int depositPerPerson,
@@ -31,7 +32,7 @@ public record StoreResponse(
     // owner는 지연 로딩이지만 getId()는 프록시에 이미 있는 값이라 추가 쿼리가 나가지 않는다
     public static StoreResponse from(Store store) {
         return new StoreResponse(store.getId(), store.getOwner().getId(), store.getName(), store.getAddress(),
-                store.getPhone(), store.getOpenTime(), store.getCloseTime(), store.getSlotIntervalMinutes(),
+                store.getPhone(), store.getOpenTime(), store.getCloseTime(), store.getSlotIntervalMinutes(), store.getStayMinutes(),
                 store.getDefaultCapacity(), store.getMaxPartySize(), store.getDepositPerPerson(),
                 store.getBookingOpenDaysBefore(), store.getBookingOpenTime(), store.isListed(),
                 store.getClosedDays().stream().sorted().toList(), store.getHolidays().stream().sorted().toList());

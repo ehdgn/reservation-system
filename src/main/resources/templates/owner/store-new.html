@@ -34,11 +34,16 @@
         <div class="col-12"><fieldset th:replace="~{fragments :: closed-days(null)}"></fieldset></div>
         <div class="col-6">
             <label class="form-label" for="slotIntervalMinutes">예약 간격(분)</label>
-            <input class="form-control" id="slotIntervalMinutes" name="slotIntervalMinutes" type="number" min="10" max="240" value="60" required>
+            <input class="form-control" id="slotIntervalMinutes" name="slotIntervalMinutes" type="number" min="10" max="240" value="30" required>
         </div>
         <div class="col-6">
-            <label class="form-label" for="defaultCapacity">시간대별 정원(명)</label>
+            <label class="form-label" for="stayMinutes">이용 시간(분)</label>
+            <input class="form-control" id="stayMinutes" name="stayMinutes" type="number" min="10" max="360" value="90" aria-describedby="stay-help" required>
+        </div>
+        <div class="col-12">
+            <label class="form-label" for="defaultCapacity">한 번에 앉을 수 있는 인원(명)</label>
             <input class="form-control" id="defaultCapacity" name="defaultCapacity" type="number" min="1" max="500" value="20" required>
+            <div class="form-text" id="stay-help">이용 시간이 예약 간격보다 길면, 앞 시간 손님이 아직 앉아 있는 자리는 다음 시간에 팔지 않습니다. 이용 시간이 간격으로 나누어떨어지면(예: 90분 이용, 30분 간격) 손님이 나간 자리를 바로 받을 수 있습니다. 이용 시간은 나중에 바꿀 수 없습니다.</div>
         </div>
         </fieldset>
         <fieldset class="row g-3">

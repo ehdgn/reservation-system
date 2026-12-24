@@ -15,6 +15,7 @@ public record ReservationResponse(
         Long slotId,
         LocalDate slotDate,
         LocalTime startTime,
+        LocalTime endTime,
         int partySize,
         ReservationStatus status,
         Role canceledBy,
@@ -25,7 +26,7 @@ public record ReservationResponse(
     public static ReservationResponse from(Reservation reservation, LocalDateTime now) {
         TimeSlot slot = reservation.getTimeSlot();
         return new ReservationResponse(reservation.getId(), slot.getStore().getId(), slot.getStore().getName(),
-                slot.getId(), slot.getSlotDate(), slot.getStartTime(), reservation.getPartySize(),
+                slot.getId(), slot.getSlotDate(), slot.getStartTime(), slot.endTime(), reservation.getPartySize(),
                 reservation.effectiveStatus(now), reservation.getCanceledBy(), reservation.getDepositAmount(), reservation.getHoldExpiresAt());
     }
 }

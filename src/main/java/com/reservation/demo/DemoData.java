@@ -51,19 +51,19 @@ public class DemoData {
 
     // 인기 순위가 같으면 나중에 만든 가게가 먼저 나온다. 홈에 보일 네 곳을 뒤에 둔다
     static final List<CreateStoreRequest> STORES = List.of(
-            store("구름 칼국수", "서울 종로구 계동", 1, "11:00", "21:00", 60, 24, 6, 3_000, 7, "09:00", DayOfWeek.MONDAY),
-            store("달빛 포차", "서울 중구 을지로3가", 2, "17:00", "23:00", 60, 30, 8, 5_000, 14, "12:00", DayOfWeek.SUNDAY),
-            store("참깨 비빔밥", "서울 종로구 통인동", 3, "10:30", "20:30", 60, 20, 4, 3_000, 7, "10:00", DayOfWeek.SUNDAY),
-            store("연기 화로구이", "서울 영등포구 문래동3가", 4, "16:00", "23:00", 60, 28, 8, 10_000, 14, "11:00"),
-            store("반달 만두", "서울 종로구 익선동", 5, "11:00", "21:00", 60, 16, 4, 3_000, 7, "10:00", DayOfWeek.WEDNESDAY),
-            store("모퉁이 파스타", "서울 용산구 용산동2가", 6, "11:30", "22:00", 90, 18, 6, 10_000, 14, "10:00", DayOfWeek.MONDAY, DayOfWeek.TUESDAY),
-            store("하루 솥밥", "서울 마포구 연남동", 7, "11:30", "21:30", 60, 14, 4, 5_000, 10, "18:00", DayOfWeek.MONDAY),
+            store("구름 칼국수", "서울 종로구 계동", 1, "11:00", "21:00", 60, 60, 24, 6, 3_000, 7, "09:00", DayOfWeek.MONDAY),
+            store("달빛 포차", "서울 중구 을지로3가", 2, "17:00", "23:00", 60, 120, 30, 8, 5_000, 14, "12:00", DayOfWeek.SUNDAY),
+            store("참깨 비빔밥", "서울 종로구 통인동", 3, "10:30", "20:30", 60, 60, 20, 4, 3_000, 7, "10:00", DayOfWeek.SUNDAY),
+            store("연기 화로구이", "서울 영등포구 문래동3가", 4, "16:00", "23:00", 60, 120, 28, 8, 10_000, 14, "11:00"),
+            store("반달 만두", "서울 종로구 익선동", 5, "11:00", "21:00", 60, 60, 16, 4, 3_000, 7, "10:00", DayOfWeek.WEDNESDAY),
+            store("모퉁이 파스타", "서울 용산구 용산동2가", 6, "11:30", "22:00", 90, 90, 18, 6, 10_000, 14, "10:00", DayOfWeek.MONDAY, DayOfWeek.TUESDAY),
+            store("하루 솥밥", "서울 마포구 연남동", 7, "11:30", "21:30", 30, 90, 14, 4, 5_000, 10, "18:00", DayOfWeek.MONDAY),
             // 자리가 적고 예약이 저녁에 열려, 오픈을 기다리는 화면을 낮에도 볼 수 있다
-            store("고래 초밥", "서울 송파구 잠실동", 8, "12:00", "22:00", 120, 8, 4, 30_000, 14, "20:00", DayOfWeek.TUESDAY));
+            store("고래 초밥", "서울 송파구 잠실동", 8, "12:00", "22:00", 120, 120, 8, 4, 30_000, 14, "20:00", DayOfWeek.TUESDAY));
 
     // 체험 사장님이 받는 가게. 예약이 늘 열려 있어 손님 화면에서도 바로 써 볼 수 있다
     static final CreateStoreRequest TRIAL_STORE =
-            store("온기 국수", "서울 성동구 성수동2가", 9, "11:00", "21:00", 60, 8, 4, 5_000, 14, "00:00");
+            store("온기 국수", "서울 성동구 성수동2가", 9, "11:00", "22:00", 30, 90, 8, 4, 5_000, 14, "00:00");
     private static final int TRIAL_DAYS = 7; // 체험 계정마다 쌓이므로 적게 만든다
 
     private static final List<String> GUESTS = List.of("김민지", "이준호", "박서연", "최도윤", "정하은");
@@ -76,8 +76,8 @@ public class DemoData {
             // 노쇼는 시작한 뒤에만 처리할 수 있다. 몇 시에 체험하든 눌러 볼 수 있게 어제 예약을 둔다
             new Visit(-1, 18, 0, 2), new Visit(-1, 18, 1, 4),
             new Visit(0, 12, 2, 2), new Visit(0, 18, 3, 4), new Visit(0, 18, 4, 2),
-            // 18시는 정원 8명이 꽉 차 있다. 손님 화면에서 빈자리 알림을 신청하고, 여기서 취소하면 알림이 간다
-            new Visit(1, 12, 1, 2), new Visit(1, 18, 0, 2), new Visit(1, 18, 2, 4), new Visit(1, 18, 3, 2), new Visit(1, 19, 4, 3));
+            // 18시는 정원 8명이 꽉 차 있고, 이용 시간(90분)이 겹치는 17시부터 19시까지 함께 마감이다. 손님 화면에서 빈자리 알림을 신청하고, 여기서 취소하면 알림이 간다
+            new Visit(1, 12, 1, 2), new Visit(1, 18, 0, 2), new Visit(1, 18, 2, 4), new Visit(1, 18, 3, 2), new Visit(1, 20, 4, 3));
 
     private final MemberRepository memberRepository;
     private final MemberService memberService;
@@ -151,9 +151,9 @@ public class DemoData {
         });
     }
 
-    private static CreateStoreRequest store(String name, String address, int number, String open, String close, int interval, int capacity,
+    private static CreateStoreRequest store(String name, String address, int number, String open, String close, int interval, int stay, int capacity,
                                             int maxPartySize, int deposit, int openDaysBefore, String bookingOpen, DayOfWeek... closed) {
         return new CreateStoreRequest(name, address, "02-000-%04d".formatted(number), LocalTime.parse(open), LocalTime.parse(close),
-                interval, capacity, maxPartySize, deposit, openDaysBefore, LocalTime.parse(bookingOpen), Set.of(closed));
+                interval, stay, capacity, maxPartySize, deposit, openDaysBefore, LocalTime.parse(bookingOpen), Set.of(closed));
     }
 }
