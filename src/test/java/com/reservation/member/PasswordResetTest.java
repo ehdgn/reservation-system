@@ -90,7 +90,9 @@ class PasswordResetTest extends ApiTestSupport {
     @Test
     void an_unknown_email_looks_the_same_and_gets_no_mail() throws Exception {
         signUp(EMAIL, Role.CUSTOMER);
+        signUp("trial@example.com", Role.CUSTOMER); // 받는 사람이 없는 예시 주소
         request("nobody@test.com", "1.1.1.1").andExpect(status().isAccepted());
+        request("trial@example.com", "1.1.1.1").andExpect(status().isAccepted());
         requestLink(); // 뒤에 보낸 메일이 왔으니 앞의 요청도 처리됐다
         assertThat(mail.sent).allSatisfy(m -> assertThat(m.getTo()).containsExactly(EMAIL));
 

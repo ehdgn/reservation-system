@@ -69,6 +69,19 @@ class NoticeTest extends ApiTestSupport {
         assertThat(noticeStatus(id)).isEqualTo("SENT");
     }
 
+    // 체험 계정. 알림함에는 그대로 보인다
+    @Test
+    void example_addresses_get_the_notice_but_no_mail() throws Exception {
+        signUp("demo-guest-1@Example.com", Role.CUSTOMER);
+        long guestId = memberId("demo-guest-1@example.com");
+        long id = confirmed(guestId, DAY);
+        cancel(owner, id);
+        noticeService.sendPending();
+        assertThat(mail.sent).isEmpty();
+        assertThat(noticeStatus(id)).isEqualTo("SKIPPED");
+        assertThat(noticeService.unread(guestId).count()).isEqualTo(1);
+    }
+
     @Test
     void customer_cancel_sends_nothing() throws Exception {
         cancel(customer, confirmed(customerId, DAY));

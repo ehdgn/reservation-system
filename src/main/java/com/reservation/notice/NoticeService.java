@@ -126,7 +126,7 @@ public class NoticeService {
             case VACANCY -> started || now.isAfter(notice.getCreatedAt().plusMinutes(VACANCY_MAIL_MINUTES));
             default -> false;
         };
-        if (outdated) return NoticeStatus.SKIPPED;
+        if (outdated || !notice.getMember().hasMailbox()) return NoticeStatus.SKIPPED;
         try {
             mailSender.send(message(notice));
             return NoticeStatus.SENT;

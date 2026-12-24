@@ -159,7 +159,7 @@ docker compose up --build
 
 http://localhost:8080/login 에서 **손님으로 체험**을 누르면 가입하지 않고 예약해 볼 수 있습니다. 예시 식당 8곳이 미리 채워져 있습니다. **사장님으로 체험**을 누르면 예약이 들어와 있는 예시 가게를 받습니다. 방문과 노쇼 처리, 취소와 빈자리 알림을 바로 해 볼 수 있습니다. 체험 계정과 가게는 하루가 지나면 지워집니다.
 
-앱이 보낸 메일은 밖으로 나가지 않고 연습용 메일함 http://localhost:8025 에 모입니다.
+앱이 보낸 메일은 밖으로 나가지 않고 연습용 메일함 http://localhost:8025 에 모입니다. 체험 계정에는 메일을 보내지 않으므로, 메일을 보려면 가입한 계정으로 예약합니다.
 
 결제까지 해 보려면 [카카오페이 개발자센터](https://developers.kakaopay.com)에서 받은 테스트용 키를 프로젝트 폴더의 `.env`에 넣습니다. 테스트 가맹점이라 실제 돈은 나가지 않습니다. 키가 없으면 결제 단계만 실패합니다.
 
@@ -184,7 +184,7 @@ docker compose exec mysql mysql -ureservation -preservation reservation -e "UPDA
 ### 테스트
 
 ```bash
-./gradlew test            # 테스트 248개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
+./gradlew test            # 테스트 249개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
 ./gradlew lockBenchmark   # 락 방식 비교
 ```
 

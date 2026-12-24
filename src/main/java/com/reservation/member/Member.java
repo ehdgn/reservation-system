@@ -1,6 +1,7 @@
 package com.reservation.member;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 import com.reservation.global.entity.BaseTimeEntity;
 import jakarta.persistence.Column;
@@ -53,6 +54,11 @@ public class Member extends BaseTimeEntity {
         this.name = name;
         this.phone = phone;
         this.role = role;
+    }
+
+    // 체험 계정과 예시 손님의 주소. 받는 사람이 없는 예시 전용 도메인이라, 보내면 되돌아오고 우리 메일이 스팸으로 분류될 수 있다
+    public boolean hasMailbox() {
+        return !email.toLowerCase(Locale.ROOT).endsWith("@example.com");
     }
 
     public void changePassword(String passwordHash) {

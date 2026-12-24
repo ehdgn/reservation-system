@@ -59,7 +59,7 @@ public class PasswordResetService {
     public void request(String email) {
         executor.execute(() -> {
             try {
-                memberRepository.findByEmail(email).ifPresent(this::sendLink);
+                memberRepository.findByEmail(email).filter(Member::hasMailbox).ifPresent(this::sendLink);
             } catch (RuntimeException e) {
                 log.error("비밀번호 찾기 메일 보내기 실패", e);
             }
