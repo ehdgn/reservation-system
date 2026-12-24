@@ -29,6 +29,10 @@ public interface TimeSlotRepository extends JpaRepository<TimeSlot, Long> {
     List<TimeSlot> findFollowingForUpdate(@Param("storeId") Long storeId, @Param("date") LocalDate date,
                                           @Param("after") LocalTime after, @Param("to") LocalTime to);
 
+    // 가게의 오늘부터 모든 시간대를 이른 것부터 잠근다 (WithdrawalService). 순서가 findFollowingForUpdate와 같아야 데드락이 나지 않는다
+    @Query(nativeQuery = true, value = "SELECT id FROM time_slots WHERE store_id = :storeId AND slot_date >= :from ORDER BY slot_date, start_time FOR UPDATE")
+    List<Long> lockFrom(@Param("storeId") Long storeId, @Param("from") LocalDate from);
+
     // 대기열 입장권이 이 슬롯의 가게 것인지 확인할 때 쓴다. 가게 ID는 슬롯 행에 있어 가게 테이블은 읽지 않는다
     @Query("select s.store.id from TimeSlot s where s.id = :id")
     Optional<Long> findStoreIdById(@Param("id") Long id);

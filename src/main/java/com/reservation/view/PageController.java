@@ -96,6 +96,18 @@ public class PageController {
         return loginMember == null ? "signup" : "redirect:/";
     }
 
+    // 메일로 받은 링크도 이 화면이다. # 뒤의 값은 화면의 JS만 볼 수 있다
+    @GetMapping("/password-reset")
+    public String passwordReset() {
+        return "password-reset";
+    }
+
+    @GetMapping("/account")
+    public String account(@AuthenticationPrincipal LoginMember loginMember, Model model) {
+        model.addAttribute("member", loginMember);
+        return "account";
+    }
+
     @GetMapping("/stores/{storeId}")
     public String store(@AuthenticationPrincipal LoginMember loginMember, @PathVariable Long storeId,
                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date, Model model) {

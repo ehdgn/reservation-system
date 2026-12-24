@@ -37,6 +37,10 @@ public interface VacancyWatchRepository extends JpaRepository<VacancyWatch, Long
     @Query("delete from VacancyWatch w where w.timeSlot.id = :slotId and w.member.id = :memberId")
     void delete(@Param("slotId") Long slotId, @Param("memberId") Long memberId);
 
+    @Modifying
+    @Query("delete from VacancyWatch w where w.member.id = :memberId")
+    void deleteByMemberId(@Param("memberId") Long memberId);
+
     // 1이면 내가 맡았다. 서버 여러 대가 같은 신청을 보고 있어도 한 대만 알린다
     @Modifying
     @Query("delete from VacancyWatch w where w.id = :id and w.partySize <= :seats")

@@ -5,6 +5,8 @@
 <header th:replace="~{fragments :: header}"></header>
 <main class="container narrow">
     <h1>로그인</h1>
+    <p th:if="${param.reset != null}" class="notice" role="status">비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.</p>
+    <p th:if="${param.withdrawn != null}" class="notice" role="status">탈퇴했습니다. 이용해 주셔서 고맙습니다.</p>
     <section class="trial" aria-labelledby="trial-title">
         <h2 id="trial-title">가입 없이 체험하기</h2>
         <div class="roles">
@@ -26,7 +28,8 @@
         <p class="form-error" role="alert" hidden></p>
         <button class="btn btn-primary w-100" type="submit">로그인</button>
     </form>
-    <p class="mt-4">처음이신가요? <a href="/signup" data-keep-next>회원가입</a></p>
+    <p class="mt-4"><a href="/password-reset">비밀번호를 잊으셨나요?</a></p>
+    <p>처음이신가요? <a href="/signup" data-keep-next>회원가입</a></p>
 </main>
 </body>
 </html>

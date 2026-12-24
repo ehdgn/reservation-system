@@ -32,7 +32,10 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         // 지표는 밖으로 열지 않은 포트(9091)에만 있다. 손님이 쓰는 포트에서는 404
                         .requestMatchers("/health", "/prometheus").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/members", "/api/v1/sessions").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/members", "/api/v1/sessions",
+                                "/api/v1/password-resets", "/api/v1/password-resets/completion").permitAll()
+                        // 운영자는 환불을 처리한 기록에 이름이 남아야 해서 스스로 탈퇴하지 못한다
+                        .requestMatchers(HttpMethod.POST, "/api/v1/members/me/withdrawal").hasAnyRole("CUSTOMER", "OWNER")
                         // 규칙은 위에서부터 적용된다. 아래 "가게 조회는 누구나"보다 먼저 막아야 손님 이름·전화번호가 담긴 예약 현황이 공개되지 않는다
                         .requestMatchers(HttpMethod.GET, "/api/v1/stores/*/reservations").hasRole("OWNER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/stores", "/api/v1/stores/**").permitAll()
@@ -44,7 +47,7 @@ public class SecurityConfig {
                         // 카카오페이에서 돌아오는 주소와 결과 화면. 로그인을 요구하지 않는 이유는 PaymentController 주석에
                         .requestMatchers(HttpMethod.GET, "/payments/**").permitAll()
                         // 화면. 로그인이 필요한 화면을 그냥 열면 SecurityErrorHandler가 로그인 화면으로 보낸다
-                        .requestMatchers(HttpMethod.GET, "/", "/login", "/signup", "/stores", "/stores/*",
+                        .requestMatchers(HttpMethod.GET, "/", "/login", "/signup", "/password-reset", "/stores", "/stores/*",
                                 "/css/**", "/js/**", "/favicon.svg").permitAll()
                         .requestMatchers("/reservations", "/notices", "/api/v1/notices", "/api/v1/notices/**", "/api/v1/slots/*/vacancy-watch").hasRole("CUSTOMER")
                         .requestMatchers("/owner", "/owner/**").hasRole("OWNER")

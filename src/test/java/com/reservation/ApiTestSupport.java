@@ -54,6 +54,7 @@ public abstract class ApiTestSupport {
         clock.reset();
         redisTemplate.delete("store:popular");
         redisTemplate.delete(redisTemplate.keys("limit:*"));
+        redisTemplate.delete(redisTemplate.keys("password-reset:*"));
         jdbcTemplate.execute("DELETE FROM notices");
         jdbcTemplate.execute("DELETE FROM vacancy_watches");
         jdbcTemplate.execute("DELETE FROM payments");

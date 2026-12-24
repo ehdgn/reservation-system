@@ -32,15 +32,21 @@ public class AttemptLimiter {
     private final int loginPerAccount;
     private final int loginPerIp;
     private final int signUpPerIp;
+    private final int resetPerEmail;
+    private final int resetPerIp;
 
     public AttemptLimiter(StringRedisTemplate redis,
                           @Value("${limit.login-per-account}") int loginPerAccount,
                           @Value("${limit.login-per-ip}") int loginPerIp,
-                          @Value("${limit.sign-up-per-ip}") int signUpPerIp) {
+                          @Value("${limit.sign-up-per-ip}") int signUpPerIp,
+                          @Value("${limit.reset-per-email}") int resetPerEmail,
+                          @Value("${limit.reset-per-ip}") int resetPerIp) {
         this.redis = redis;
         this.loginPerAccount = loginPerAccount;
         this.loginPerIp = loginPerIp;
         this.signUpPerIp = signUpPerIp;
+        this.resetPerEmail = resetPerEmail;
+        this.resetPerIp = resetPerIp;
     }
 
     public void beforeLogin(String email, String ip) {
@@ -55,6 +61,13 @@ public class AttemptLimiter {
 
     public void beforeSignUp(String ip) {
         hit("limit:sign-up-ip:" + ip, signUpPerIp);
+    }
+
+    // 남의 메일함을 메일로 채우지 못하게, 접속 주소와 상관없이 이메일마다 센다. 가입하지 않은 이메일도 똑같이 센다.
+    // 남이 일부러 횟수를 다 써도 앞서 보낸 링크는 그대로 쓸 수 있어 진짜 손님이 막히지 않는다
+    public void beforePasswordReset(String email, String ip) {
+        hit("limit:reset-ip:" + ip, resetPerIp);
+        hit("limit:reset:" + email.toLowerCase(Locale.ROOT), resetPerEmail);
     }
 
     private void hit(String key, int limit) {

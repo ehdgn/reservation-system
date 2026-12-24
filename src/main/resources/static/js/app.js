@@ -156,6 +156,36 @@ onSubmit(document.getElementById('signup-form'), async form => {
     await api('POST', '/members', form);
     await login(form.email, form.password);
 });
+
+// 비밀번호 찾기. 메일의 링크(#토큰)로 열면 새 비밀번호를 정하는 칸을 보여준다
+const resetForm = document.getElementById('reset-form');
+if (resetForm) {
+    const requestForm = document.getElementById('reset-request-form');
+    const token = location.hash.slice(1);
+    resetForm.hidden = !token;
+    requestForm.hidden = Boolean(token);
+    onSubmit(requestForm, async form => {
+        await api('POST', '/password-resets', form);
+        requestForm.hidden = true;
+        document.getElementById('reset-sent').hidden = false;
+    });
+    onSubmit(resetForm, async form => {
+        await api('POST', '/password-resets/completion', {token, password: form.password});
+        location.replace('/login?reset'); // 뒤로 가기로 다 쓴 링크에 돌아오지 않게 한다
+    });
+    addEventListener('hashchange', () => location.reload()); // 이 화면을 열어 둔 채 메일의 링크를 누른 경우
+}
+
+const withdrawForm = document.getElementById('withdraw-form');
+onSubmit(withdrawForm, async form => {
+    if (!await confirmDialog('탈퇴하면 되돌릴 수 없습니다. 탈퇴할까요?', '탈퇴하기')) {
+        withdrawForm.querySelector('[type=submit]').disabled = false;
+        return;
+    }
+    await api('POST', '/members/me/withdrawal', form);
+    location.replace('/login?withdrawn');
+});
+
 // 체험 계정을 함께 쓰면 한 사람이 자리를 맡은 동안 다른 사람은 예약할 수 없다. 그래서 누를 때마다 새로 만든다
 // 이 이메일 모양으로 체험 계정을 알아보고 하루 뒤에 지운다 (TrialCleaner). 바꾸면 그쪽도 함께 바꾼다
 const trialButtons = document.querySelectorAll('[data-trial]');

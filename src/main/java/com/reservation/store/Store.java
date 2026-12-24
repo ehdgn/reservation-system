@@ -164,6 +164,12 @@ public class Store extends BaseTimeEntity {
         listed = false;
     }
 
+    // 사장님이 탈퇴한 가게. 지난 예약이 가리키고 있어 지우지 않고, 매일 쉬게 해서 새 예약을 받지 않는다
+    public void closeForGood() {
+        listed = false;
+        closedDays.addAll(Set.of(DayOfWeek.values()));
+    }
+
     public boolean isClosedOn(LocalDate date) {
         return closedDays.contains(date.getDayOfWeek()) || holidays.contains(date);
     }

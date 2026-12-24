@@ -55,6 +55,18 @@ public class Member extends BaseTimeEntity {
         this.role = role;
     }
 
+    public void changePassword(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    // 누구인지 알 수 있는 값을 모두 지운다 (WithdrawalService)
+    void withdraw(String email, String passwordHash) {
+        this.email = email;
+        this.passwordHash = passwordHash;
+        this.name = "탈퇴한 회원";
+        this.phone = "";
+    }
+
     public void restrictUntil(LocalDateTime until) {
         this.restrictedUntil = until;
     }

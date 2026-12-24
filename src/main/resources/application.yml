@@ -23,6 +23,10 @@ spring:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}
       timeout: 2s # 기본 60초. Redis가 멈추면 요청이 오래 매달리지 않고 빨리 실패하게 한다
+  session:
+    data:
+      redis:
+        repository-type: indexed # 회원으로 세션을 찾아 모든 기기에서 로그아웃시킨다 (LoginSessions). 기본값은 세션 번호로만 찾는다
   mail: # 기본값은 compose.yaml의 연습용 메일함(Mailpit)
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
@@ -56,6 +60,8 @@ limit:
   login-per-account: 10 # 같은 계정에 틀린 횟수. 로그인에 성공하면 다시 0부터
   login-per-ip: 100     # 회사나 카페처럼 여러 손님이 한 주소를 함께 쓰는 경우를 생각해 넉넉하게
   sign-up-per-ip: 30    # 체험 버튼도 누를 때마다 가입한다
+  reset-per-email: 3    # 비밀번호 찾기 메일
+  reset-per-ip: 20
 
 # 카카오페이 단건결제. TC0ONETIME은 카카오페이가 공개한 테스트용 가맹점 코드 (실제 돈이 움직이지 않음)
 kakaopay:

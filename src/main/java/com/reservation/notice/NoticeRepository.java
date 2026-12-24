@@ -41,6 +41,10 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
 
     long countByMemberIdAndReadAtIsNull(Long memberId);
 
+    @Modifying
+    @Query("delete from Notice n where n.member.id = :memberId")
+    void deleteByMemberId(@Param("memberId") Long memberId);
+
     // 남의 알림 번호를 넣어도 자기 것만 바뀐다
     @Transactional
     @Modifying

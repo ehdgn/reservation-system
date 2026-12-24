@@ -20,6 +20,10 @@ public enum ErrorCode {
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "시도가 너무 많습니다. 10분 뒤에 다시 시도해 주세요."),
     EMAIL_DUPLICATED(HttpStatus.CONFLICT, "이미 가입된 이메일입니다."),
+    PASSWORD_RESET_INVALID(HttpStatus.BAD_REQUEST, "링크가 만료되었거나 이미 사용되었습니다. 새 링크를 받아 주세요."),
+    PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "비밀번호가 올바르지 않습니다."),
+    UPCOMING_RESERVATION_EXISTS(HttpStatus.CONFLICT, "오늘이나 앞으로의 예약이 있습니다. 예약을 취소하거나 방문일이 지난 뒤 탈퇴해 주세요."),
+    REFUND_IN_PROGRESS(HttpStatus.CONFLICT, "끝나지 않은 결제나 환불이 있습니다. 환불이 끝난 뒤 탈퇴해 주세요."),
 
     // 예약
     SLOT_FULL(HttpStatus.CONFLICT, "남은 자리가 부족합니다."),

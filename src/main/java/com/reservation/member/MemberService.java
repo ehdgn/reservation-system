@@ -30,11 +30,16 @@ public class MemberService {
         return memberRepository.findById(memberId).filter(m -> m.isRestricted(now)).map(Member::getRestrictedUntil);
     }
 
-    @Transactional
-    public MemberResponse signUp(SignUpRequest request) {
-        if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
+    // 가입과 비밀번호 찾기가 함께 쓴다
+    String encode(String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "비밀번호가 너무 깁니다. 한글은 24자까지 쓸 수 있습니다");
         }
+        return passwordEncoder.encode(password);
+    }
+
+    @Transactional
+    public MemberResponse signUp(SignUpRequest request) {
         // 역할을 요청에서 받으므로, 막지 않으면 누구나 운영자로 가입할 수 있다
         if (request.role() == Role.ADMIN) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "가입할 수 없는 역할입니다");
@@ -42,7 +47,7 @@ public class MemberService {
         if (memberRepository.existsByEmail(request.email())) {
             throw new BusinessException(ErrorCode.EMAIL_DUPLICATED, request.email());
         }
-        Member member = new Member(request.email(), passwordEncoder.encode(request.password()),
+        Member member = new Member(request.email(), encode(request.password()),
                 request.name(), request.phone(), request.role());
         try {
             return MemberResponse.from(memberRepository.saveAndFlush(member));

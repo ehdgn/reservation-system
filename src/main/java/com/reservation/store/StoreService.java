@@ -136,6 +136,7 @@ public class StoreService {
             ids = Arrays.stream(cached.split(",")).map(Long::valueOf).toList();
         }
         return storeRepository.findAllById(ids).stream()
+                .filter(Store::isListed) // 순위를 센 뒤에 사장님이 탈퇴한 가게
                 .sorted(Comparator.comparingInt(store -> ids.indexOf(store.getId())))
                 .map(StoreResponse::from).toList();
     }

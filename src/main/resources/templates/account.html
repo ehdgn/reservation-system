@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('내 계정')}"></head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main class="container narrow" th:with="trial=${member.email.startsWith('demo-') and member.email.endsWith('@example.com')}, role=${member.role.name()}">
+    <h1>내 계정</h1>
+    <p><strong th:text="${member.name}">김손님</strong><br><span th:unless="${trial}" th:text="${member.email}">customer@example.com</span></p>
+    <p th:if="${trial}" class="notice">체험 계정은 만든 지 하루가 지나면 저절로 지워집니다.</p>
+    <p th:unless="${trial}"><a href="/password-reset">비밀번호 바꾸기</a></p>
+
+    <section th:unless="${trial or role == 'ADMIN'}" aria-labelledby="withdraw-title">
+        <h2 id="withdraw-title">회원 탈퇴</h2>
+        <ul>
+            <li>이름, 이메일, 전화번호와 알림을 지웁니다. 되돌릴 수 없습니다.</li>
+            <li th:if="${role == 'CUSTOMER'}">지난 예약과 결제 기록은 이름 없이 남습니다.</li>
+            <li th:if="${role == 'CUSTOMER'}">앞으로의 예약이나 끝나지 않은 환불이 있으면 탈퇴할 수 없습니다.</li>
+            <li th:if="${role == 'OWNER'}">가게가 목록에서 사라지고 더 이상 예약을 받지 않습니다.</li>
+            <li th:if="${role == 'OWNER'}">오늘이나 앞으로의 예약이 있으면 탈퇴할 수 없습니다.</li>
+        </ul>
+        <form id="withdraw-form">
+            <div class="mb-3">
+                <label class="form-label" for="password">비밀번호 확인</label>
+                <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required>
+            </div>
+            <p class="form-error" role="alert" hidden></p>
+            <button class="btn btn-outline-primary" type="submit">탈퇴하기</button>
+        </form>
+    </section>
+</main>
+</body>
+</html>

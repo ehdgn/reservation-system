@@ -56,8 +56,8 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .demo-notice { margin: 0; padding: .4rem 1rem; background: #e9eeec; font-size: .875rem; text-align: center; }
 .site-logo { flex: none; }
 .site-logo svg { display: block; }
-.site-links { display: flex; gap: 1.25rem; }
-.site-links a, .site-links button { text-decoration: none; padding-block: .65rem; }
+.site-links { display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 1.25rem; }
+.site-links a, .site-links button { white-space: nowrap; text-decoration: none; padding-block: .65rem; }
 .site-links a:hover, .site-links button:hover { text-decoration: underline; }
 .site-links [aria-current] { font-weight: 600; box-shadow: inset 0 -2px var(--leaf); }
 .link-button { background: none; border: 0; padding: 0; color: var(--leaf); text-decoration: underline; }
@@ -243,7 +243,7 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .refund-actions form .btn { margin-top: .75rem; }
 
 @media (max-width: 36rem) {
-    .site-links { gap: .9rem; }
+    .site-links { column-gap: min(.9rem, 2.5vw); }
     .hero { grid-template-columns: 1fr; }
     .hero .ticket-main { padding: 1.75rem 1.25rem 1.5rem; }
     .hero .ticket-stub { border-left: 0; border-top: 2px dashed #fff; }

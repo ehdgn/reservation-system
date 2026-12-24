@@ -20,6 +20,8 @@ public class MemberController {
 
     private final MemberService memberService;
     private final AttemptLimiter attemptLimiter;
+    private final WithdrawalService withdrawalService;
+    private final LoginSessions loginSessions;
 
     // 회원가입. 회원 단건 조회 API가 없어 Location 헤더 대신 본문으로 결과를 돌려준다
     @PostMapping
@@ -33,5 +35,16 @@ public class MemberController {
     @GetMapping("/me")
     public MemberResponse me(@AuthenticationPrincipal LoginMember loginMember) {
         return MemberResponse.from(loginMember);
+    }
+
+    // DELETE는 본문을 버리는 프록시가 있어 비밀번호를 안전하게 받을 수 없다. 주소에 넣으면 기록에 남는다
+    @PostMapping("/me/withdrawal")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(@AuthenticationPrincipal LoginMember loginMember, @Valid @RequestBody WithdrawRequest request,
+                         HttpServletRequest httpRequest) {
+        // 로그인된 화면에서 비밀번호를 계속 넣어 보는 것도 로그인과 똑같이 센다
+        attemptLimiter.beforeLogin(loginMember.getEmail(), httpRequest.getRemoteAddr());
+        withdrawalService.withdraw(loginMember.getId(), request.password());
+        loginSessions.endAll(loginMember.getEmail());
     }
 }

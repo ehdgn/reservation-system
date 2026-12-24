@@ -19,6 +19,15 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     long countByStatus(PaymentStatus status);
 
+    // 돈이 아직 움직이고 있는 결제가 있나 (탈퇴하면 환불을 알릴 방법이 없다)
+    @Query("""
+            select count(p) > 0 from Payment p
+            where p.reservation.member.id = :memberId
+              and p.status in (com.reservation.payment.PaymentStatus.APPROVING, com.reservation.payment.PaymentStatus.REFUND_PENDING,
+                               com.reservation.payment.PaymentStatus.REFUNDING, com.reservation.payment.PaymentStatus.REFUND_FAILED)
+            """)
+    boolean existsUnfinishedByMember(@Param("memberId") Long memberId);
+
     @Query("select p from Payment p join fetch p.reservation where p.orderId = :orderId")
     Optional<Payment> findByOrderId(@Param("orderId") String orderId);
 

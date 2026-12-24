@@ -100,7 +100,7 @@ erDiagram
 |---|---|---|---|
 | id | BIGINT | PK | |
 | email | VARCHAR(255) | NOT NULL, UNIQUE | 로그인 ID |
-| password_hash | VARCHAR(100) | NOT NULL | BCrypt 해시 (원문은 저장하지 않음) |
+| password_hash | VARCHAR(100) | NOT NULL | BCrypt 해시 (원문은 저장하지 않음). 탈퇴하면 행은 두고 이메일, 이름, 전화번호, 비밀번호를 지움 |
 | name | VARCHAR(50) | NOT NULL | |
 | phone | VARCHAR(20) | NOT NULL | |
 | role | VARCHAR(20) | NOT NULL | `CUSTOMER`, `OWNER`, `ADMIN`(운영자. 가입으로는 될 수 없음) |
