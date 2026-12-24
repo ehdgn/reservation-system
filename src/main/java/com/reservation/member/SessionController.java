@@ -29,15 +29,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class SessionController {
 
     private final AuthenticationManager authenticationManager;
+    private final AttemptLimiter attemptLimiter;
     private final SecurityContextRepository securityContextRepository;
     private final SecurityContextHolderStrategy contextHolderStrategy = SecurityContextHolder.getContextHolderStrategy();
 
     @PostMapping
     public MemberResponse login(@Valid @RequestBody LoginRequest request,
                                 HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+        attemptLimiter.beforeLogin(request.email(), httpRequest.getRemoteAddr());
         // 비밀번호가 틀리면 AuthenticationException → GlobalExceptionHandler가 401 LOGIN_FAILED
         Authentication authentication = authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(request.email(), request.password()));
+        attemptLimiter.loginSucceeded(request.email(), httpRequest.getRemoteAddr());
 
         // 로그인 전에 쓰던 세션은 버리고 새로 만든다 (세션 고정 공격 방지: 미리 알아낸 세션 ID로 로그인 상태를 가로채는 것).
         // changeSessionId()는 Redis 키 이름을 바꾸는데, 같은 세션으로 로그인이 동시에 오면 나중 요청은 바꿀 키가 없어 500이 난다.

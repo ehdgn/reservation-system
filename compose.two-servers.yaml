@@ -11,6 +11,8 @@ services:
     image: two-servers-app
     environment:
       KAKAOPAY_SECRET_KEY: fake
+      LIMIT_LOGIN_PER_IP: 1000000 # 손님 600명을 한 곳에서 만든다
+      LIMIT_SIGN_UP_PER_IP: 1000000
       KAKAOPAY_BASE_URL: http://host.docker.internal:9099/A # 검증 스크립트 안의 가짜 카카오페이. 어느 서버가 불렀는지 주소로 구분한다
       APP_BASE_URL: http://localhost:8081
     ports: !override
@@ -22,6 +24,8 @@ services:
     image: two-servers-app
     environment:
       KAKAOPAY_SECRET_KEY: fake
+      LIMIT_LOGIN_PER_IP: 1000000 # 손님 600명을 한 곳에서 만든다
+      LIMIT_SIGN_UP_PER_IP: 1000000
       KAKAOPAY_BASE_URL: http://host.docker.internal:9099/B
       APP_BASE_URL: http://localhost:8082
     ports: !override

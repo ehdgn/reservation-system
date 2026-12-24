@@ -23,6 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.json.JsonMapper;
 
 // API 테스트 공통: 실제 MySQL·Redis로 앱을 띄우고, 회원가입·로그인·가게·슬롯 준비 도우미를 제공한다
@@ -52,6 +53,7 @@ public abstract class ApiTestSupport {
     void cleanUpData() {
         clock.reset();
         redisTemplate.delete("store:popular");
+        redisTemplate.delete(redisTemplate.keys("limit:*"));
         jdbcTemplate.execute("DELETE FROM notices");
         jdbcTemplate.execute("DELETE FROM vacancy_watches");
         jdbcTemplate.execute("DELETE FROM payments");
@@ -62,7 +64,7 @@ public abstract class ApiTestSupport {
     }
 
     protected MvcResult signUp(String email, Role role) throws Exception {
-        return mockMvc.perform(post("/api/v1/members").with(csrf())
+        return mockMvc.perform(post("/api/v1/members").with(csrf()).with(from(email))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email":"%s","password":"%s","name":"테스트","phone":"010-1234-5678","role":"%s"}
@@ -73,7 +75,7 @@ public abstract class ApiTestSupport {
 
     // 로그인하면 Spring Session이 SESSION 쿠키를 준다. 이후 요청에 이 쿠키를 붙이면 로그인 상태
     protected Cookie login(String email, String password) throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/v1/sessions").with(csrf())
+        MvcResult result = mockMvc.perform(post("/api/v1/sessions").with(csrf()).with(from(email))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email":"%s","password":"%s"}
@@ -88,6 +90,14 @@ public abstract class ApiTestSupport {
     protected Cookie signUpAndLogin(String email, Role role) throws Exception {
         signUp(email, role);
         return login(email, PASSWORD);
+    }
+
+    // 손님마다 다른 곳에서 접속한 것으로 한다. 한 주소에서 많이 가입하면 막힌다 (AttemptLimiter)
+    private static RequestPostProcessor from(String address) {
+        return request -> {
+            request.setRemoteAddr(address);
+            return request;
+        };
     }
 
     // 예약하려면 먼저 대기열을 거쳐야 한다. 한산하면 줄을 서자마자 입장한다

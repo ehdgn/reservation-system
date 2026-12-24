@@ -144,6 +144,11 @@ async function run() {
     const after = await call(A, 'GET', '/api/v1/notices', visitor.session);
     check('로그인', seen.status === 200 && after.status === 401, `A에서 로그인하고 B에서 조회 ${seen.status}, B에서 로그아웃한 뒤 A에서 조회 ${after.status}`);
 
+    const victim = await user('victim', 'CUSTOMER');
+    const guesses = await each([...Array(40).keys()], (i) => call(other(i), 'POST', '/api/v1/sessions', null, { email: victim.email, password: `guess-${i}` }));
+    const checked = guesses.filter((r) => r.status === 401).length;
+    check('비밀번호 대입', checked === 10 && guesses.filter((r) => r.status === 429).length === 30, `두 서버에 나눠 40번 시도, ${checked}번만 확인해 줌 (한도 10번)`);
+
     // 3. 대기열: 600명이 두 서버에 나눠 줄을 선다
     const hot = await store(owner, '두 서버 국밥', 20, 150);
     const entered = await each(people, (p, i) => enter(p, hot.id, i));

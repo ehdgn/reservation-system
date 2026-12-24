@@ -51,6 +51,12 @@ queue:
   total-admit-per-second: 200 # 모든 가게 합계. 앱 CPU 2개 기준이라 서버를 키우면 다시 잰다
   pass-ttl: 5m         # 입장 후 예약을 마칠 시간. 오픈 직전 입장을 멈추는 시간이기도 하다 (queue.lua)
 
+# 로그인과 가입 횟수 제한. 접속 주소(IP)마다 10분 동안의 수 (AttemptLimiter)
+limit:
+  login-per-account: 10 # 같은 계정에 틀린 횟수. 로그인에 성공하면 다시 0부터
+  login-per-ip: 100     # 회사나 카페처럼 여러 손님이 한 주소를 함께 쓰는 경우를 생각해 넉넉하게
+  sign-up-per-ip: 30    # 체험 버튼도 누를 때마다 가입한다
+
 # 카카오페이 단건결제. TC0ONETIME은 카카오페이가 공개한 테스트용 가맹점 코드 (실제 돈이 움직이지 않음)
 kakaopay:
   base-url: ${KAKAOPAY_BASE_URL:https://open-api.kakaopay.com}
