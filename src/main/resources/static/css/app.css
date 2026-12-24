@@ -229,6 +229,19 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .date-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; }
 .store-info { max-width: 28rem; }
 
+/* 운영자: 환불 확인 */
+.refund-list { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
+.refund-list > li { padding: 1.5rem 0; border-bottom: 1px solid var(--line); }
+.refund-list h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin: 0 0 .75rem; }
+.refund-state { font-family: "IBM Plex Sans KR", sans-serif; font-size: 1rem; line-height: 1.6; color: var(--quiet); }
+.refund-stopped { color: var(--danger); font-weight: 600; }
+.refund-list dl { display: grid; grid-template-columns: 6rem 1fr; gap: .25rem 1rem; margin: 0 0 1rem; }
+.refund-list dt { font-weight: 400; color: var(--quiet); }
+.refund-list dd { margin: 0; overflow-wrap: anywhere; }
+.refund-actions summary { color: var(--leaf); padding-block: .75rem; }
+.refund-actions form { max-width: 28rem; }
+.refund-actions form .btn { margin-top: .75rem; }
+
 @media (max-width: 36rem) {
     .site-links { gap: .9rem; }
     .hero { grid-template-columns: 1fr; }

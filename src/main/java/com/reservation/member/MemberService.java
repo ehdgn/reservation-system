@@ -35,6 +35,10 @@ public class MemberService {
         if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "비밀번호가 너무 깁니다. 한글은 24자까지 쓸 수 있습니다");
         }
+        // 역할을 요청에서 받으므로, 막지 않으면 누구나 운영자로 가입할 수 있다
+        if (request.role() == Role.ADMIN) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "가입할 수 없는 역할입니다");
+        }
         if (memberRepository.existsByEmail(request.email())) {
             throw new BusinessException(ErrorCode.EMAIL_DUPLICATED, request.email());
         }

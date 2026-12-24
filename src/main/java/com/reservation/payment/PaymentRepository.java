@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -88,6 +90,51 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
               and p.status in (com.reservation.payment.PaymentStatus.REFUND_PENDING, com.reservation.payment.PaymentStatus.REFUNDING)
             """)
     int claimRefund(@Param("id") Long id, @Param("retryAt") LocalDateTime retryAt, @Param("now") LocalDateTime now);
+
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Payment p set p.status = :to, p.refundError = :error, p.updatedAt = :now
+            where p.id = :id and p.status = com.reservation.payment.PaymentStatus.REFUNDING
+            """)
+    int failRefund(@Param("id") Long id, @Param("to") PaymentStatus to, @Param("error") String error, @Param("now") LocalDateTime now);
+
+    // 처음부터 다시 센다. 이유는 지우지 않아 끝날 때까지 운영자 목록에 남는다
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Payment p
+            set p.status = com.reservation.payment.PaymentStatus.REFUND_PENDING, p.refundAttempts = 0,
+                p.nextRefundAt = :now, p.updatedAt = :now
+            where p.id = :id and p.status = com.reservation.payment.PaymentStatus.REFUND_FAILED
+            """)
+    int retryRefund(@Param("id") Long id, @Param("now") LocalDateTime now);
+
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Payment p
+            set p.status = :to, p.canceledAmount = p.refundAmount, p.canceledAt = :now, p.updatedAt = :now,
+                p.refundNote = :note, p.refundHandledBy = :adminId
+            where p.id = :id and p.status = com.reservation.payment.PaymentStatus.REFUND_FAILED
+            """)
+    int completeRefundManually(@Param("id") Long id, @Param("to") PaymentStatus to, @Param("note") String note,
+                               @Param("adminId") Long adminId, @Param("now") LocalDateTime now);
+
+    // 멈췄거나, 실패해서 다시 시도하는 환불. 사람이 봐야 하는 멈춘 것이 먼저, 그 안에서는 pageable의 순서. 화면에 쓰는 가게와 손님까지 한 번에 읽는다 (N+1 방지)
+    @Query(value = """
+            select p from Payment p join fetch p.reservation r join fetch r.member join fetch r.timeSlot t join fetch t.store
+            where p.status = com.reservation.payment.PaymentStatus.REFUND_FAILED
+               or (p.status in (com.reservation.payment.PaymentStatus.REFUND_PENDING, com.reservation.payment.PaymentStatus.REFUNDING)
+                   and p.refundError is not null)
+            order by case when p.status = com.reservation.payment.PaymentStatus.REFUND_FAILED then 0 else 1 end
+            """, countQuery = """
+            select count(p) from Payment p
+            where p.status = com.reservation.payment.PaymentStatus.REFUND_FAILED
+               or (p.status in (com.reservation.payment.PaymentStatus.REFUND_PENDING, com.reservation.payment.PaymentStatus.REFUNDING)
+                   and p.refundError is not null)
+            """)
+    Page<Payment> findTroubledRefunds(Pageable pageable);
 
     // 승인하다 멈춘 결제를 이어받는다. updatedAt을 지금으로 바꿔 다른 서버가 동시에 이어받지 못하게 한다
     @Transactional

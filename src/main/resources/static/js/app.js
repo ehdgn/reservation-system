@@ -146,8 +146,9 @@ async function login(email, password, prepare) {
     const member = await api('POST', '/sessions', {email, password});
     await prepare?.();
     const next = nextPage();
+    const home = {OWNER: '/owner', ADMIN: '/admin/refunds'}[member.role];
     // 경로만 떼어 쓰면 '//다른사이트'가 될 수 있어 전체 주소로 이동한다
-    location.href = next.pathname === '/' && member.role === 'OWNER' ? '/owner' : next.href;
+    location.href = next.pathname === '/' && home ? home : next.href;
 }
 
 onSubmit(document.getElementById('login-form'), form => login(form.email, form.password));

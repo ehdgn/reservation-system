@@ -14,7 +14,7 @@
     </p>
 
     <p th:replace="~{fragments :: restriction}"></p>
-    <p sec:authorize="hasRole('OWNER')" class="notice">사장님 계정으로는 예약할 수 없습니다. 예약하려면 손님 계정으로 로그인해 주세요.</p>
+    <p sec:authorize="hasAnyRole('OWNER', 'ADMIN')" class="notice">손님 계정이 아니면 예약할 수 없습니다. 예약하려면 손님 계정으로 로그인해 주세요.</p>
 
     <h2 id="days-title">날짜</h2>
     <nav class="days" aria-labelledby="days-title">
@@ -56,7 +56,7 @@
         <p class="form-error" role="alert" hidden></p>
 
         <!-- 고를수록 채워지는 식권. 대기 번호표와 결제 결과까지 같은 모양으로 이어진다 -->
-        <div sec:authorize="!hasRole('OWNER')" th:if="${restrictedUntil == null}" class="ticket booking-ticket ticket-used" id="booking-ticket">
+        <div sec:authorize="!hasAnyRole('OWNER', 'ADMIN')" th:if="${restrictedUntil == null}" class="ticket booking-ticket ticket-used" id="booking-ticket">
             <div class="ticket-main" role="status">
                 <p class="booking-when" id="booking-when" th:data-day="${#temporals.format(date, 'M월 d일 (E)')}">시간을 골라 주세요</p>
                 <p id="booking-cost"></p>

@@ -11,5 +11,5 @@ public enum PaymentStatus {
     REFUNDING,        // 카카오페이에 환불을 요청함
     CANCELED,         // 전액 환불 완료
     PARTIAL_CANCELED, // 일부 환불 완료
-    REFUND_FAILED     // 여러 번 실패해 멈춤. 사람이 카카오페이 기록을 확인해야 한다
+    REFUND_FAILED     // 여러 번 실패해 멈춤. 운영자가 처리한다 (RefundDeskService)
 }

@@ -32,7 +32,7 @@
             </div>
             <div th:case="'REFUND_FAILED'">
                 <h1>환불이 늦어지고 있습니다</h1>
-                <p><strong th:text="|${#numbers.formatInteger(refundAmount, 1, 'COMMA')}원|">0원</strong>을 아직 돌려드리지 못했습니다. 가게에 문의해 주세요.</p>
+                <p><strong th:text="|${#numbers.formatInteger(refundAmount, 1, 'COMMA')}원|">0원</strong>을 아직 돌려드리지 못했습니다. 운영자가 확인하고 돌려드리겠습니다.</p>
             </div>
             <div th:case="*">
                 <h1>환불하고 있습니다</h1>

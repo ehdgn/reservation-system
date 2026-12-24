@@ -16,6 +16,7 @@ import com.reservation.member.MemberService;
 import com.reservation.notice.NoticeService;
 import com.reservation.payment.PaymentRepository.Refund;
 import com.reservation.payment.PaymentService;
+import com.reservation.payment.RefundDeskService;
 import com.reservation.payment.RefundPolicy;
 import com.reservation.reservation.ReservationResponse;
 import com.reservation.reservation.ReservationService;
@@ -48,6 +49,7 @@ public class PageController {
     private final SlotService slotService;
     private final ReservationService reservationService;
     private final PaymentService paymentService;
+    private final RefundDeskService refundDeskService;
     private final MemberService memberService;
     private final NoticeService noticeService;
     private final VacancyWatchService vacancyWatchService;
@@ -55,12 +57,13 @@ public class PageController {
     private final Duration passTtl;
 
     public PageController(StoreService storeService, SlotService slotService, ReservationService reservationService,
-                          PaymentService paymentService, MemberService memberService, NoticeService noticeService,
+                          PaymentService paymentService, RefundDeskService refundDeskService, MemberService memberService, NoticeService noticeService,
                           VacancyWatchService vacancyWatchService, Clock clock, @Value("${queue.pass-ttl}") Duration passTtl) {
         this.storeService = storeService;
         this.slotService = slotService;
         this.reservationService = reservationService;
         this.paymentService = paymentService;
+        this.refundDeskService = refundDeskService;
         this.memberService = memberService;
         this.noticeService = noticeService;
         this.vacancyWatchService = vacancyWatchService;
@@ -144,6 +147,12 @@ public class PageController {
         model.addAttribute("notices", noticeService.list(loginMember.getId(), latest(page)));
         model.addAttribute("watches", vacancyWatchService.mine(loginMember.getId()));
         return "notices";
+    }
+
+    @GetMapping("/admin/refunds")
+    public String refunds(@RequestParam(defaultValue = "0") int page, Model model) {
+        model.addAttribute("refunds", refundDeskService.list(latest(page)));
+        return "admin/refunds";
     }
 
     @GetMapping("/owner")

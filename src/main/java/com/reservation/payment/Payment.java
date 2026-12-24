@@ -65,9 +65,21 @@ public class Payment extends BaseTimeEntity {
     // 다음에 환불을 시도할 시각
     private LocalDateTime nextRefundAt;
 
+    // 마지막으로 환불에 실패한 이유. 운영자가 직접 돌려줬으면 refundNote와 refundHandledBy에 남긴다
+    private String refundError;
+
+    private String refundNote;
+
+    private Long refundHandledBy;
+
     private LocalDateTime approvedAt;
 
     private LocalDateTime canceledAt;
+
+    // 환불이 끝났을 때의 상태
+    PaymentStatus refundedStatus() {
+        return refundAmount == amount ? PaymentStatus.CANCELED : PaymentStatus.PARTIAL_CANCELED;
+    }
 
     // 금액은 밖에서 받지 않고 예약의 예약금을 그대로 쓴다 (화면에서 보낸 금액을 믿으면 1원만 결제할 수 있다)
     public static Payment ready(Reservation reservation, String orderId, String tid) {

@@ -379,6 +379,108 @@ class PaymentApiTest extends ApiTestSupport {
         assertThat(kakao.cancelCalls).as("멈춘 뒤에는 다시 보내지 않는다").hasValue(PaymentService.MAX_REFUND_ATTEMPTS);
     }
 
+    @Test
+    void admin_sees_why_a_refund_stopped_and_retries_it() throws Exception {
+        long paymentId = stopRefund();
+        Cookie admin = admin();
+        mockMvc.perform(get("/admin/refunds").cookie(admin)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("멈춤, 확인 필요")))
+                .andExpect(content().string(containsString("<dd>거절</dd>")))
+                .andExpect(content().string(containsString("테스트 식당, 3월 8일 (월) 18:00")));
+
+        kakao.cancelFailure = Failure.NONE;
+        refundDesk(admin, paymentId, "retry", null).andExpect(status().isNoContent());
+        refundDesk(admin, paymentId, "retry", null).andExpect(status().isConflict()); // 두 번 눌러도 한 번만
+        mockMvc.perform(get("/admin/refunds").cookie(admin)).andExpect(content().string(containsString("자동으로 다시 시도 중")));
+        paymentService.finishPending();
+
+        assertState("CANCELED", "CANCELED", 0);
+        mockMvc.perform(get("/admin/refunds").cookie(admin)).andExpect(content().string(containsString("실패한 환불이 없습니다")));
+    }
+
+    // 돈은 돌려줬는데 응답만 못 받아 멈춘 경우. 다시 눌러도 두 번 돌려주지 않는다
+    @Test
+    void retrying_a_refund_that_had_gone_through_does_not_pay_twice() throws Exception {
+        callback(prepare(), "approve?pg_token=token");
+        clock.setNow(DAY.atTime(10, 0));
+        cancelReservation(); // 50% 환불
+        kakao.cancelFailure = Failure.TIMEOUT_AFTER;
+        paymentService.finishPending();
+        jdbcTemplate.update("UPDATE payments SET status = 'REFUND_FAILED'");
+
+        kakao.cancelFailure = Failure.NONE;
+        refundDesk(admin(), lastPaymentId(), "retry", null).andExpect(status().isNoContent());
+        paymentService.finishPending();
+
+        assertState("CANCELED", "PARTIAL_CANCELED", DEPOSIT / 2);
+        assertThat(kakao.cancelCalls).hasValue(1);
+    }
+
+    @Test
+    void admin_records_a_refund_made_outside_kakaopay() throws Exception {
+        long paymentId = stopRefund();
+        Cookie admin = admin();
+        int calls = kakao.cancelCalls.get();
+        refundDesk(admin, paymentId, "manual-completion", "{\"note\":\" \"}").andExpect(status().isBadRequest());
+
+        refundDesk(admin, paymentId, "manual-completion", "{\"note\":\"계좌 이체\"}").andExpect(status().isNoContent());
+        refundDesk(admin, paymentId, "manual-completion", "{\"note\":\"또\"}").andExpect(status().isConflict());
+        clock.setNow(LocalDateTime.now(clock).plusDays(2));
+        paymentService.finishPending();
+
+        assertThat(kakao.cancelCalls).as("카카오페이로는 보내지 않는다").hasValue(calls);
+        assertThat(jdbcTemplate.queryForMap("""
+                SELECT p.status, p.canceled_amount, p.refund_note, m.email FROM payments p JOIN members m ON m.id = p.refund_handled_by
+                """).values()).containsExactly("CANCELED", DEPOSIT, "계좌 이체", "admin@test.com");
+        assertNotices("CONFIRMED", "STORE_CANCELED", "REFUNDED");
+        assertMyReservationsShow("환불 완료");
+    }
+
+    @Test
+    void only_admins_can_touch_refunds_and_nobody_can_sign_up_as_admin() throws Exception {
+        long paymentId = stopRefund();
+        for (Cookie who : List.of(owner, customer)) {
+            mockMvc.perform(get("/admin/refunds").cookie(who)).andExpect(status().isForbidden());
+            refundDesk(who, paymentId, "retry", null).andExpect(status().isForbidden());
+            refundDesk(who, paymentId, "manual-completion", "{\"note\":\"x\"}").andExpect(status().isForbidden());
+        }
+        mockMvc.perform(get("/admin/refunds")).andExpect(redirectedUrl("/login?next=%2Fadmin%2Frefunds"));
+        mockMvc.perform(post("/api/v1/members").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"email":"evil@test.com","password":"password123","name":"나","phone":"010-1234-5678","role":"ADMIN"}
+                        """)).andExpect(status().isBadRequest());
+        refundDesk(admin(), 999_999, "retry", null).andExpect(status().isNotFound());
+        assertState("CANCELED", "REFUND_FAILED", DEPOSIT);
+    }
+
+    // 가게가 취소했는데 카카오페이가 계속 거절해 멈춘 환불
+    private long stopRefund() throws Exception {
+        callback(prepare(), "approve?pg_token=token");
+        changeStatus(owner, "CANCELED");
+        kakao.cancelFailure = Failure.REJECTED;
+        for (int i = 0; i < PaymentService.MAX_REFUND_ATTEMPTS; i++) {
+            paymentService.finishPending();
+            clock.setNow(LocalDateTime.now(clock).plusDays(1));
+        }
+        return lastPaymentId();
+    }
+
+    private long lastPaymentId() {
+        return jdbcTemplate.queryForObject("SELECT MAX(id) FROM payments", Long.class);
+    }
+
+    // 운영자는 가입할 수 없고 DB에서 바꾼다. 역할은 로그인할 때 세션에 담긴다
+    private Cookie admin() throws Exception {
+        signUp("admin@test.com", Role.CUSTOMER);
+        jdbcTemplate.update("UPDATE members SET role = 'ADMIN' WHERE email = 'admin@test.com'");
+        return login("admin@test.com", PASSWORD);
+    }
+
+    private ResultActions refundDesk(Cookie who, long paymentId, String action, String body) throws Exception {
+        var request = post("/api/v1/admin/refunds/" + paymentId + "/" + action).cookie(who).with(csrf());
+        if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(body);
+        return mockMvc.perform(request);
+    }
+
     // 서버 여러 대의 뒤처리 작업이 같은 순간에 돌아도 환불은 한 번
     @Test
     void concurrent_workers_refund_only_once() throws Exception {

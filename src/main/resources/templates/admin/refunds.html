@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('환불 확인')}"></head>
+<body>
+<header th:replace="~{fragments :: header}"></header>
+<main class="container" id="refunds">
+    <h1>환불 확인</h1>
+    <p class="lead-text">한 번 이상 실패한 환불입니다. 끝나면 목록에서 사라집니다.</p>
+    <p class="notice" id="notice" role="status" hidden></p>
+    <p th:if="${refunds.totalElements == 0}" class="empty">실패한 환불이 없습니다.</p>
+    <ul class="refund-list" th:unless="${refunds.empty}">
+        <li th:each="r : ${refunds}" th:data-payment-id="${r.paymentId}">
+            <h2><span th:text="|${#numbers.formatInteger(r.refundAmount, 1, 'COMMA')}원|">10,000원</span>
+                <span class="refund-state" th:classappend="${r.stopped} ? 'refund-stopped' : ''"
+                      th:text="${r.stopped} ? '멈춤, 확인 필요' : |자동으로 다시 시도 중, 다음 ${#temporals.format(r.nextRefundAt, 'M월 d일 HH:mm')}|">멈춤, 확인 필요</span></h2>
+            <dl>
+                <dt>손님</dt>
+                <dd><span th:text="${r.customerName}">김손님</span> <a th:href="|tel:${r.customerPhone}|" th:text="${r.customerPhone}">010-0000-0000</a></dd>
+                <dt>예약</dt>
+                <dd th:text="|${r.storeName}, ${#temporals.format(r.visitAt, 'M월 d일 (E) HH:mm')}|">가게, 3월 8일 (월) 18:00</dd>
+                <dt>실패한 이유</dt>
+                <dd th:text="${r.error == null} ? '기록이 없습니다.' : ${r.error}">카카오페이 cancel 거절</dd>
+                <dt>시도</dt>
+                <dd th:text="|${r.attempts}번, 마지막 ${#temporals.format(r.updatedAt, 'M월 d일 HH:mm')}|">10번, 마지막 3월 9일 05:00</dd>
+                <dt>거래번호</dt>
+                <dd th:text="${r.tid}">T0000</dd>
+            </dl>
+            <div th:if="${r.stopped}" class="refund-actions">
+                <button type="button" class="btn btn-primary" data-retry>다시 환불하기</button>
+                <details>
+                    <summary>카카오페이로 돌려줄 수 없을 때</summary>
+                    <form data-manual th:data-amount="|${#numbers.formatInteger(r.refundAmount, 1, 'COMMA')}원|">
+                        <label class="form-label" th:for="|note-${r.paymentId}|">어떻게 돌려줬나요?</label>
+                        <input class="form-control" th:id="|note-${r.paymentId}|" name="note" maxlength="200" required placeholder="예: 12월 24일 손님 계좌로 이체">
+                        <div class="form-text">먼저 카카오페이에서 이 거래번호가 이미 환불되지 않았는지 확인하세요. 계좌번호는 적지 마세요.</div>
+                        <p class="form-error" role="alert" hidden></p>
+                        <button type="submit" class="btn btn-outline-primary">직접 돌려줬음으로 표시</button>
+                    </form>
+                </details>
+            </div>
+            <p class="form-error" data-retry-error role="alert" hidden></p>
+        </li>
+    </ul>
+    <nav th:replace="~{fragments :: pager(${refunds}, '/admin/refunds')}"></nav>
+</main>
+<script type="module" src="/js/admin.js"></script>
+</body>
+</html>

@@ -144,8 +144,9 @@ public class PaymentService {
                 paymentClient.cancel(payment.getTid(), payment.getRefundAmount());
             }
         } catch (RuntimeException e) {
-            if (attempt >= MAX_REFUND_ATTEMPTS) {
-                paymentRepository.changeStatus(payment.getId(), PaymentStatus.REFUNDING, PaymentStatus.REFUND_FAILED, now());
+            boolean stop = attempt >= MAX_REFUND_ATTEMPTS;
+            paymentRepository.failRefund(payment.getId(), stop ? PaymentStatus.REFUND_FAILED : PaymentStatus.REFUNDING, reason(e), now());
+            if (stop) {
                 log.error("환불 {}번 실패로 멈춤. 카카오페이 기록 확인 필요: 결제 {}, {}원", attempt, payment.getId(), payment.getRefundAmount());
             }
             throw e;
@@ -153,10 +154,13 @@ public class PaymentService {
         // 알림을 먼저 적는다. 반대로 하면 그 사이 서버가 꺼졌을 때 환불은 끝난 일이 되어 알림을 영영 잊는다.
         // 이 순서면 다시 시도할 때 한 번 더 넣는데, 같은 알림은 한 건만 남는다
         noticeService.add(payment.getReservation().getId(), NoticeType.REFUNDED);
-        PaymentStatus done = payment.getRefundAmount() == payment.getAmount()
-                ? PaymentStatus.CANCELED : PaymentStatus.PARTIAL_CANCELED;
-        paymentRepository.markRefunded(payment.getId(), done, now());
+        paymentRepository.markRefunded(payment.getId(), payment.refundedStatus(), now());
         log.info("환불 완료: 결제 {}, {}원", payment.getId(), payment.getRefundAmount());
+    }
+
+    private String reason(RuntimeException e) {
+        String message = String.valueOf(e.getMessage());
+        return message.substring(0, Math.min(message.length(), 500)); // refund_error 칸의 길이
     }
 
     private boolean claimStale(Payment payment) {

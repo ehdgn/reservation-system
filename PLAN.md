@@ -197,6 +197,8 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
 | GET | `/api/v1/stores/{storeId}/reservations?date=` | 가게 예약 현황 | 해당 사장님 |
 | PUT, DELETE | `/api/v1/stores/{storeId}/holidays/{date}` | 그 날짜 쉬기, 다시 예약받기. 여러 번 보내도 결과가 같음 | 해당 사장님 |
 | POST | `/api/v1/stores/{storeId}/queue-tickets` | 줄 서기, 순번표 발급. 이미 섰으면 같은 순번표 | 손님 |
+| POST | `/api/v1/admin/refunds/{paymentId}/retry` | 멈춘 환불을 처음부터 다시 시도. 멈춘 것이 아니면 `409` | 운영자 |
+| POST | `/api/v1/admin/refunds/{paymentId}/manual-completion` | 직접 돌려줬음으로 기록. 본문 `note` | 운영자 |
 | GET | `/api/v1/queue-tickets/{ticketId}` | 내 앞 사람 수, 입장하면 입장권 만료 시각. 줄에 없으면 `404` | 본인 |
 | POST | `/api/v1/reservations` | 예약 생성(`HOLD`). 본문 `slotId`, `partySize`. 대기열 입장권이 없으면 `429`, 결제 전 예약이 이미 있으면 `409`, 노쇼로 제한 중이면 `403` | 손님 |
 | GET | `/api/v1/reservations/{reservationId}` | 예약 상세 | 본인, 해당 사장님 |
@@ -457,3 +459,10 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
   - **왜 LIKE인가:** 글자 중간부터 찾으려면 인덱스를 못 쓰지만, 가게 1만 곳에서 약 11ms라 충분함 (docs/load-test.md 5절). MySQL 전문 검색(ngram)은 한 글자 검색과 띄어쓰기 무시가 어렵고, Elasticsearch는 서버와 데이터 맞추기가 늘어남
   - 결과는 최신순. 한계: 오타와 비슷한 말("짜장"과 "자장")은 찾지 못하고, 음식 종류 항목이 없어 이름에 없는 종류("한식")로는 찾지 못함
   - 함께 고친 것: 주소에 깨진 글자(`?q=%zz`)가 오면 500이던 것을 400으로. 검색 전부터 모든 주소에 있던 문제로, 누구나 5xx 지표를 올릴 수 있었음. 톰캣이 던지는 오류라 자동 테스트(MockMvc)로는 재현되지 않아 실제 앱에서 확인
+- 2026-12-24: 멈춘 환불 처리 화면(`/admin/refunds`). 새 라이브러리 없음. V12, 테스트 237개
+  - **왜 사장님이 아니라 운영자인가:** 카카오페이 가맹점이 가게마다가 아니라 서비스에 하나라, 사장님은 거래를 확인할 수도 돌려줄 수도 없음. 손님 안내도 "가게에 문의"에서 "운영자가 확인"으로 고침
+  - 역할 `ADMIN` 추가. 가입 API가 역할을 요청에서 받으므로 `ADMIN` 가입은 거절. 계정은 DB에서 바꿈 (README). 화면으로 만드는 기능은 뚫렸을 때 위험이 커서 두지 않음
+  - **다시 환불하기**는 카카오페이를 부르지 않고 상태만 `REFUND_PENDING`으로 되돌림. 실제 환불은 이미 돌려줬는지부터 확인하는 기존 작업이 하므로 두 번 나가지 않고, 화면은 바로 응답함
+  - **직접 돌려줬음**은 카카오페이가 끝내 거절할 때를 위한 것. 누가, 어떻게 했는지 남기고 손님에게 환불 알림을 보냄
+  - 실패한 이유를 `refund_error`에 저장. 전에는 로그를 뒤져야 했음
+  - 한계: 다시 시도한 환불이 계속 거절되면 약 17시간 뒤 다시 멈출 때까지 직접 처리로 바꿀 수 없음. 직접 처리한 기록을 보는 화면은 없음(DB에만)

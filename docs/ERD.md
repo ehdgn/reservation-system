@@ -103,7 +103,7 @@ erDiagram
 | password_hash | VARCHAR(100) | NOT NULL | BCrypt 해시 (원문은 저장하지 않음) |
 | name | VARCHAR(50) | NOT NULL | |
 | phone | VARCHAR(20) | NOT NULL | |
-| role | VARCHAR(20) | NOT NULL | `CUSTOMER`, `OWNER` |
+| role | VARCHAR(20) | NOT NULL | `CUSTOMER`, `OWNER`, `ADMIN`(운영자. 가입으로는 될 수 없음) |
 | restricted_until | DATETIME(6) | NULL | 노쇼 패널티로 예약이 막히는 기한. NULL이면 제한 없음 |
 
 - **노쇼 횟수는 저장하지 않아요.** `reservation`에서 `status = 'NO_SHOW'`인 건을 세면 되기 때문이에요 (정규화). `restricted_until`은 계산 결과가 아니라 "그 시점에 내린 제재"라는 별도 사실이라 저장해요.
@@ -185,7 +185,7 @@ HAVING SUM(r.party_size) > s.capacity;
 | reservation_id | BIGINT | NOT NULL, FK → reservation | |
 | order_id | VARCHAR(36) | NOT NULL, UNIQUE | 결제 시도마다 만드는 주문번호(UUID). 콜백 주소에 넣어 어떤 결제인지 찾음 |
 | tid | VARCHAR(50) | NOT NULL, UNIQUE | 카카오페이 결제 고유번호 |
-| status | VARCHAR(20) | NOT NULL | `READY`, `APPROVING`, `APPROVED`, `FAILED`, `REFUND_PENDING`, `REFUNDING`, `CANCELED`, `PARTIAL_CANCELED` |
+| status | VARCHAR(20) | NOT NULL | `READY`, `APPROVING`, `APPROVED`, `FAILED`, `REFUND_PENDING`, `REFUNDING`, `CANCELED`, `PARTIAL_CANCELED`, `REFUND_FAILED` |
 | amount | INT | NOT NULL | 결제 금액 |
 | refund_amount | INT | NOT NULL, 기본 0 | 돌려주기로 한 금액 |
 | canceled_amount | INT | NOT NULL, 기본 0 | 실제로 돌려준 금액 |
@@ -195,6 +195,7 @@ HAVING SUM(r.party_size) > s.capacity;
 - 예약 하나에 결제가 여러 건일 수 있어요 (결제 창을 닫고 다시 시도하는 경우). 승인(`APPROVED`)된 것은 최대 1건이고, 이건 `ReservationService.confirmPaid`에서 보장해요. 두 번째로 결제된 건 바로 환불 대기가 돼요.
 - 환불은 예약당 한 번뿐이라 (취소는 한 번만 가능) 별도 환불 테이블 없이 `canceled_amount`, `canceled_at`으로 충분해요.
 - `refund_attempts`(시도한 횟수)와 `next_refund_at`(다음에 시도할 시각)으로 환불 재시도를 늦추고 멈춰요 (V6). 10번 실패하면 `status = 'REFUND_FAILED'`예요.
+- 멈춘 환불은 운영자가 처리해요 (V12). `refund_error`는 마지막으로 실패한 이유, `refund_note`와 `refund_handled_by`(FK → member)는 카카오페이로 안 되어 직접 돌려줬을 때 어떻게, 누가 했는지예요.
 - `reservation.deposit_amount`는 "받아야 할 금액", `payment.amount`는 "실제로 받은 금액"이라 서로 다른 사실이에요. 승인 요청에 금액을 함께 보내서, 준비 때와 다르면 카카오페이가 거절하게 해요.
 
 ### notice

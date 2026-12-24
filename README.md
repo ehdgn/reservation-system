@@ -135,6 +135,8 @@ sequenceDiagram
 **손님:** 식당 찾기, 줄 서기, 예약과 예약금 결제, 취소와 환불, 내 예약, 마감된 시간의 빈자리 알림, 실시간 알림함(확정, 환불, 가게 취소, 방문 전날), 알림 메일<br>
 **사장님:** 가게 등록, 쉬는 요일과 날짜, 시간대와 정원 관리, 예약 현황, 방문과 노쇼 처리(잘못 누른 노쇼 고치기)
 
+**운영자:** 실패한 환불의 이유 보기, 다시 환불하기, 직접 돌려준 기록 남기기
+
 | 규칙 | 내용 |
 |---|---|
 | 로그인 | 한 접속 주소에서 같은 계정에 10번 틀리면 10분 동안 막음. 다른 곳에서 접속한 본인은 막지 않음 |
@@ -167,10 +169,18 @@ KAKAOPAY_SECRET_KEY=발급받은_키
 docker compose --profile monitoring up -d   # http://localhost:3000
 ```
 
+### 운영자 만들기
+
+운영자는 화면에서 가입할 수 없습니다. 가입한 계정을 DB에서 바꾸고 다시 로그인하면 **환불 확인** 메뉴가 생깁니다.
+
+```bash
+docker compose exec mysql mysql -ureservation -preservation reservation -e "UPDATE members SET role = 'ADMIN' WHERE email = '가입한 이메일'"
+```
+
 ### 테스트
 
 ```bash
-./gradlew test            # 테스트 233개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
+./gradlew test            # 테스트 237개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
 ./gradlew lockBenchmark   # 락 방식 비교
 ```
 
@@ -178,7 +188,7 @@ docker compose --profile monitoring up -d   # http://localhost:3000
 
 ## 아직 없는 것
 
-- 식당 사진, 여러 번 실패해 멈춘 환불을 처리하는 관리 화면
+- 식당 사진
 - 부하 측정은 PC 한 대에서 앱 서버 1대로 했습니다. 서버 2대는 정확성만 확인했고, 처리량이 얼마나 느는지는 재지 않았습니다. 배포 환경에서는 다시 재야 합니다
 
 ## AI 활용

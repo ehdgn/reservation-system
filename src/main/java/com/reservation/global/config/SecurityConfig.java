@@ -48,6 +48,7 @@ public class SecurityConfig {
                                 "/css/**", "/js/**", "/favicon.svg").permitAll()
                         .requestMatchers("/reservations", "/notices", "/api/v1/notices", "/api/v1/notices/**", "/api/v1/slots/*/vacancy-watch").hasRole("CUSTOMER")
                         .requestMatchers("/owner", "/owner/**").hasRole("OWNER")
+                        .requestMatchers("/admin/**", "/api/v1/admin/**").hasRole("ADMIN")
                         // 오류 화면을 그리는 내부 이동. 막으면 오류 화면 대신 로그인 화면이 뜬다
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .anyRequest().authenticated())
