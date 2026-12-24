@@ -30,6 +30,7 @@ public class StoreService {
     private final Clock clock;
     private final StringRedisTemplate redis;
 
+    private static final int MAX_QUERY_LENGTH = 50;
     private static final int POPULAR_DAYS = 30;
     private static final String POPULAR_KEY = "store:popular";
     private static final Duration POPULAR_TTL = Duration.ofMinutes(5);
@@ -111,8 +112,13 @@ public class StoreService {
     }
 
     @Transactional(readOnly = true)
-    public Page<StoreResponse> list(Pageable pageable) {
-        return storeRepository.findByListedTrue(pageable).map(StoreResponse::from);
+    public Page<StoreResponse> list(String q, Pageable pageable) {
+        // API와 화면이 함께 쓰므로 길이를 여기서 확인한다. 단어 수만큼 비교가 늘어나기 때문
+        if (q.length() > MAX_QUERY_LENGTH) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "검색어는 " + MAX_QUERY_LENGTH + "자까지 쓸 수 있습니다");
+        }
+        List<String> words = Arrays.stream(q.split("\\s+")).filter(word -> !word.isEmpty()).toList();
+        return storeRepository.findAll(StoreRepository.search(words), pageable).map(StoreResponse::from);
     }
 
     // 순위(가게 번호)만 5분 캐시한다. 예약마다 지우면 몰릴 때 캐시가 소용없어서, 시간이 지나면 저절로 지워지게 한다.

@@ -3,20 +3,38 @@ package com.reservation.store;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Stream;
+
+import jakarta.persistence.criteria.Predicate;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface StoreRepository extends JpaRepository<Store, Long> {
+public interface StoreRepository extends JpaRepository<Store, Long>, JpaSpecificationExecutor<Store> {
 
     List<Store> findByOwnerIdOrderByIdDesc(Long ownerId);
 
-    Page<Store> findByListedTrue(Pageable pageable);
+    // 단어마다 이름이나 주소에 들어 있어야 한다. "종로 만두" → 종로에 있는 만둣집
+    // 저장된 값의 띄어쓰기는 빼고 비교한다: "온기국수"로도 "온기 국수"를 찾는다
+    // 글자 중간부터도 찾으므로 인덱스를 쓰지 못하고 모든 가게를 훑는다. 가게 1만 곳에서 잰 시간은 docs/load-test.md
+    static Specification<Store> search(List<String> words) {
+        return (store, query, cb) -> cb.and(Stream.concat(
+                Stream.of(cb.isTrue(store.get("listed"))),
+                words.stream().map(word -> {
+                    // 손님이 넣은 %와 _가 "아무 글자"로 쓰이지 않게 한다
+                    String pattern = "%" + word.replaceAll("[\\\\%_]", "\\\\$0") + "%";
+                    return cb.or(Stream.of("name", "address").map(column -> cb.like(
+                            cb.function("replace", String.class, store.get(column), cb.literal(" "), cb.literal("")),
+                            pattern, '\\')).toArray(Predicate[]::new));
+                })).toArray(Predicate[]::new));
+    }
 
     // 최근 확정·방문한 예약이 많은 순. 같으면 새로 등록한 가게부터 (예약이 없는 가게도 빈자리를 채운다).
     // 결제하지 않았거나 취소한 예약은 세지 않는다: 돈을 내지 않고도 순위를 올릴 수 있기 때문

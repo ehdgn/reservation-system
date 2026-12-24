@@ -6,6 +6,7 @@ import java.util.stream.Collectors;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -53,6 +54,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         count(ErrorCode.LOGIN_FAILED);
         return ResponseEntity.status(ErrorCode.LOGIN_FAILED.getStatus())
                 .body(ErrorResponse.of(ErrorCode.LOGIN_FAILED, null));
+    }
+
+    // 주소의 글자가 깨진 경우 (?q=%zz). 보낸 쪽의 잘못이므로 500이 아니라 400
+    @ExceptionHandler(InvalidParameterException.class)
+    public ResponseEntity<ErrorResponse> handleBrokenParameter(InvalidParameterException e) {
+        log.warn("잘못된 요청: {}", e.getMessage());
+        return ResponseEntity.badRequest().body(ErrorResponse.of(ErrorCode.INVALID_INPUT, null));
     }
 
     @ExceptionHandler(Exception.class)

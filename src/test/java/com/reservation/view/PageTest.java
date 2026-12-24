@@ -64,6 +64,19 @@ class PageTest extends ApiTestSupport {
     }
 
     @Test
+    void search_keeps_the_words_on_the_next_page_and_escapes_them() throws Exception {
+        for (int i = 0; i < 20; i++) createStore(owner); // 21곳이면 두 쪽
+        mockMvc.perform(get("/stores").param("q", "테스트 식당&page=9")).andExpect(content().string(containsString("맞는 식당이 없습니다")));
+        mockMvc.perform(get("/stores").param("q", "테스트 식당")).andExpect(content().string(allOf(
+                containsString("검색 결과 21곳"), containsString("value=\"테스트 식당\""),
+                containsString("q=%ED%85%8C%EC%8A%A4%ED%8A%B8%20%EC%8B%9D%EB%8B%B9&amp;page=1"))));
+        mockMvc.perform(get("/stores").param("q", "\"><script>")).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("\"><script>"))));
+        mockMvc.perform(get("/stores").param("q", "가".repeat(51))).andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
+    }
+
+    @Test
     void home_puts_stores_with_paid_reservations_first() throws Exception {
         for (int i = 1; i <= 4; i++) createStore(owner); // 더 새로운 가게 4곳에 밀려 첫 화면에서 빠진다
         String link = "href=\"/stores/" + storeId + "\"";

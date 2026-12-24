@@ -29,6 +29,8 @@ import com.reservation.slot.CreateSlotsRequest;
 import com.reservation.slot.SlotService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
@@ -115,6 +117,41 @@ class StoreSlotApiTest extends ApiTestSupport {
     }
 
     // 정렬을 받아 주면 응답에 없는 사장님 연락처의 순서가 새어 나가고, 없는 필드 이름은 500이 된다
+    @ParameterizedTest
+    @CsvSource({
+            "온기, 온기 국수",            // 이름
+            "종로구, 구름 칼국수",        // 지역
+            "성수 국수, 온기 국수",       // 단어가 모두 들어 있는 곳만
+            "온기국수, 온기 국수",        // 띄어쓰기가 달라도
+            "' 구름   종로 ', 구름 칼국수",
+            "CAFE, cafe 50%_할인",        // 대소문자
+            "%, cafe 50%_할인",           // 특수 문자는 글자 그대로
+            "_, cafe 50%_할인",
+            "국수, 구름 칼국수|온기 국수", // 최신순
+            "숨긴, ''",                   // 체험 사장님의 가게
+            "부산, ''",
+            "\\, ''"
+    })
+    void search_finds_stores_by_name_and_address(String q, String names) throws Exception {
+        Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
+        String[][] stores = {{"온기 국수", "서울 성동구 성수동2가"}, {"구름 칼국수", "서울 종로구 계동"},
+                {"cafe 50%_할인", "서울 중구"}, {"숨긴 가게", "서울 중구"}};
+        for (String[] store : stores) {
+            jdbcTemplate.update("UPDATE stores SET name = ?, address = ?, listed = ? WHERE id = ?",
+                    store[0], store[1], !store[0].startsWith("숨긴"), createStore(owner));
+        }
+        String body = mockMvc.perform(get("/api/v1/stores").param("q", q)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(jsonMapper.readTree(body).get("content").findValuesAsString("name"))
+                .containsExactly(names.isEmpty() ? new String[0] : names.split("\\|"));
+    }
+
+    @Test
+    void too_long_search_is_rejected() throws Exception {
+        mockMvc.perform(get("/api/v1/stores").param("q", "가".repeat(51))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
     @Test
     void list_ignores_requested_sort_and_survives_huge_pages() throws Exception {
         Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);

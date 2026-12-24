@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -39,8 +40,8 @@ public class StoreController {
     }
 
     @GetMapping
-    public PageResponse<StoreResponse> list(@PageableDefault(size = 20) Pageable pageable) {
-        return PageResponse.from(storeService.list(PageResponse.newestFirst(pageable.getPageNumber(), pageable.getPageSize())));
+    public PageResponse<StoreResponse> list(@RequestParam(defaultValue = "") String q, @PageableDefault(size = 20) Pageable pageable) {
+        return PageResponse.from(storeService.list(q, PageResponse.newestFirst(pageable.getPageNumber(), pageable.getPageSize())));
     }
 
     // 사장님만 (SecurityConfig), 그중에서도 해당 가게 사장님만 (서비스)

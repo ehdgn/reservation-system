@@ -170,7 +170,7 @@ docker compose --profile monitoring up -d   # http://localhost:3000
 ### 테스트
 
 ```bash
-./gradlew test            # 테스트 219개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
+./gradlew test            # 테스트 233개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
 ./gradlew lockBenchmark   # 락 방식 비교
 ```
 

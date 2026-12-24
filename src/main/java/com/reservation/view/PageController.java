@@ -76,8 +76,9 @@ public class PageController {
     }
 
     @GetMapping("/stores")
-    public String stores(@RequestParam(defaultValue = "0") int page, Model model) {
-        model.addAttribute("stores", storeService.list(latest(page)));
+    public String stores(@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "0") int page, Model model) {
+        model.addAttribute("q", q.strip());
+        model.addAttribute("stores", storeService.list(q, latest(page)));
         model.addAttribute("now", LocalDateTime.now(clock));
         return "stores";
     }
