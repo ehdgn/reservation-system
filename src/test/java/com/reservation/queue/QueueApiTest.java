@@ -26,6 +26,7 @@ import com.reservation.member.Role;
 import com.reservation.slot.TimeSlotRepository;
 import com.reservation.store.StoreRepository;
 import jakarta.servlet.http.Cookie;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,13 +68,13 @@ class QueueApiTest extends ApiTestSupport {
 
     // 운영 설정 대신 초당 3명으로 줄여 순서를 확인한다
     private QueueService server() {
-        return new QueueService(redis, storeRepository, timeSlotRepository, clock, 3, 1000, PASS_TTL);
+        return new QueueService(redis, storeRepository, timeSlotRepository, clock, new SimpleMeterRegistry(), 3, 1000, PASS_TTL);
     }
 
     // 인기 가게 여러 곳이 같은 시각에 열려도 모두 합쳐 정한 수만큼만 들어간다. 단, 어느 가게의 줄도 완전히 멈추지는 않는다
     @Test
     void all_stores_share_one_limit_but_no_store_is_starved() throws Exception {
-        QueueService queue = new QueueService(redis, storeRepository, timeSlotRepository, clock, 20, 30, PASS_TTL);
+        QueueService queue = new QueueService(redis, storeRepository, timeSlotRepository, clock, new SimpleMeterRegistry(), 20, 30, PASS_TTL);
         long second = createStore(owner);
         long third = createStore(owner);
         // 1초 전에 자리를 다 써서, 세 가게 모두 줄이 길게 서 있는 상태로 시작한다

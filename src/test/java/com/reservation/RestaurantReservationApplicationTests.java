@@ -20,6 +20,12 @@ class RestaurantReservationApplicationTests extends ApiTestSupport {
 				.andExpect(jsonPath("$.components.redis.status").value("UP"));
 	}
 
+	// 지표는 밖으로 열지 않은 포트에만 있다. 로그인해도 손님이 쓰는 포트에서는 볼 수 없다
+	@Test
+	void metrics_are_not_served_on_the_customer_port() throws Exception {
+		mockMvc.perform(get("/prometheus")).andExpect(status().isNotFound());
+	}
+
 	// Spring MVC가 던지는 예외(없는 경로 등)도 500이 아닌 원래 상태 코드와 공통 에러 형식으로 응답해야 함
 	@Test
 	@WithMockUser

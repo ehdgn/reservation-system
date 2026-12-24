@@ -75,6 +75,8 @@ schedule:
   notice-heartbeat: "*/30 * * * * *" # 열려 있는 알림 연결이 살아 있는지 확인 (NoticeStream)
 
 management:
+  server:
+    port: 9091 # 지표는 내부에서만 본다. 이 포트는 밖으로 열지 않는다 (compose.yaml에 없음)
   health:
     mail:
       enabled: false # 메일이 멈춰도 예약은 되므로 /health를 DOWN으로 만들지 않는다. 실패는 ERROR 로그와 notices 표에 남는다
@@ -82,7 +84,19 @@ management:
     web:
       base-path: /
       exposure:
-        include: health
+        include: health, prometheus
   endpoint:
     health:
       show-components: always # /health에 db, redis 상태를 표시 (원칙)
+      group:
+        main: # 상태 확인은 손님이 쓰는 포트에서 해야 "손님이 접속할 수 있는지"를 알 수 있다
+          include: "*"
+          additional-path: "server:/health"
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true # 구간별로 세어야 서버 여러 대의 p95를 합쳐 계산할 수 있다
+      minimum-expected-value:
+        http.server.requests: 5ms
+      maximum-expected-value:
+        http.server.requests: 10s

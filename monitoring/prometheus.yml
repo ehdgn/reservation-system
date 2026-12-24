@@ -1,0 +1,8 @@
+# 5초마다 앱의 지표를 가져온다. 예약이 몰리는 시간이 10~20초라 기본값(1분)이면 놓친다
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: app
+    metrics_path: /prometheus
+    static_configs:
+      - targets: ["app:9091"] # 서버를 늘리면 여기에 더한다

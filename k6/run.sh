@@ -30,7 +30,7 @@ invariants() {
 }
 
 case "$1" in
-    up)   start --build; mkdir -p k6/results
+    up)   mkdir -p build k6/results; start --build
           docker update --cpus 12 loadtest-app-1 >/dev/null; k6 -e USERS="${2:-2000}" grafana/k6 run -q /scripts/make-users.js; docker update --cpus 2 loadtest-app-1 >/dev/null ;;
     down) $COMPOSE down -v ;;
     *)    export ADMIT=$3 POOL=${6:-10}

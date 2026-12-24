@@ -30,7 +30,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // 알림 연결(SSE)이 끝날 때 서버 안에서 한 번 더 도는 처리. 처음 요청에서 이미 권한을 확인했다
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
-                        .requestMatchers("/health").permitAll()
+                        // 지표는 밖으로 열지 않은 포트(9091)에만 있다. 손님이 쓰는 포트에서는 404
+                        .requestMatchers("/health", "/prometheus").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/members", "/api/v1/sessions").permitAll()
                         // 규칙은 위에서부터 적용된다. 아래 "가게 조회는 누구나"보다 먼저 막아야 손님 이름·전화번호가 담긴 예약 현황이 공개되지 않는다
                         .requestMatchers(HttpMethod.GET, "/api/v1/stores/*/reservations").hasRole("OWNER")

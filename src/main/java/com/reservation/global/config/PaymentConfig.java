@@ -5,6 +5,10 @@ import java.time.Duration;
 
 import com.reservation.payment.KakaoPayClient;
 import com.reservation.payment.PaymentClient;
+import com.reservation.payment.PaymentRepository;
+import com.reservation.payment.PaymentStatus;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.binder.MeterBinder;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,5 +33,11 @@ public class PaymentConfig {
                 HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
         requestFactory.setReadTimeout(READ_TIMEOUT);
         return new KakaoPayClient(RestClient.builder().requestFactory(requestFactory), baseUrl, secretKey, cid, callbackBaseUrl);
+    }
+
+    // 여러 번 실패해 멈춘 환불은 사람이 확인해야 한다. 로그는 지나가면 놓치므로 지금 몇 건인지 지표로 보여준다
+    @Bean
+    public MeterBinder refundFailedGauge(PaymentRepository paymentRepository) {
+        return registry -> Gauge.builder("payments.refund.failed", paymentRepository, r -> r.countByStatus(PaymentStatus.REFUND_FAILED)).register(registry);
     }
 }

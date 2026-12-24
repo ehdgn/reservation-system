@@ -56,5 +56,28 @@ services:
       redis:
         condition: service_healthy
 
+  # 지표를 볼 때만 켠다: docker compose --profile monitoring up -d → http://localhost:3000
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [monitoring]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:13.0.16
+    profiles: [monitoring]
+    environment: # 이 컴퓨터에서만 접속하고 보기만 할 수 있어 로그인을 두지 않는다
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/dashboard.json
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./monitoring/grafana.yml:/etc/grafana/provisioning/datasources/reservation.yml:ro
+      - ./monitoring/grafana.yml:/etc/grafana/provisioning/dashboards/reservation.yml:ro
+      - ./monitoring/dashboard.json:/dashboards/dashboard.json:ro
+
 volumes:
   mysql-data:

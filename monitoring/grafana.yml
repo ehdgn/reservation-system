@@ -1,0 +1,15 @@
+# Grafana가 켜질 때 읽는 설정. 데이터 출처와 화면을 파일로 두어 누가 켜도 같은 화면이 나온다
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      timeInterval: 5s
+providers:
+  - name: reservation
+    type: file
+    options:
+      path: /dashboards

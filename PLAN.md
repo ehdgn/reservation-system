@@ -143,6 +143,7 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
 | 대기열/락/세션 | Redis (Redisson) | 대기열, 분산 락 비교, 로그인 세션 저장 |
 | 인증 | Spring Security + Spring Session (Redis) | 세션을 서버 메모리가 아닌 Redis에 저장 (원칙: 서버 메모리에 사용자 상태 금지). JWT보다 로그아웃·만료 처리가 단순 |
 | 상태 확인 | Spring Boot Actuator | `/health`에 DB·Redis 연결 상태 포함 |
+| 지표 | Prometheus, Grafana | 응답 시간, 오류, DB 연결, 줄 길이를 그래프로 봄. 볼 때만 켬 |
 | 프론트 | Thymeleaf + Bootstrap 5 (CDN) | 백엔드에 집중. 빌드 도구가 필요 없고 모바일 화면도 기본 지원. 대기열 폴링만 JS `fetch`로 처리 |
 | 테스트 | JUnit 5, Testcontainers | 실제 MySQL/Redis로 동시성 테스트 |
 | 부하 테스트 | k6 | 스크립트가 짧고 결과 그래프 만들기 쉬움 |
@@ -441,3 +442,13 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
   - 계정마다 트랜잭션을 따로 둠. 하나가 실패해도 나머지는 지우고, 잠금을 짧게 잡음. 서버가 두 대면 `SKIP LOCKED`로 나눠 지움
   - 측정(앱 CPU 2개, 1회): 체험 가게 300개(시간대 약 4만 8천 개)를 약 3초에 지움. 그동안 다른 손님의 화면은 느려지지 않음(p95 19ms → 11ms)
   - 한계: 체험 손님이 테스트 결제를 마친 기록도 함께 지워짐(테스트 가맹점이라 실제 돈은 없음)
+- 2026-12-24: 지표 추가. 라이브러리 `micrometer-registry-prometheus`, Docker 이미지 Prometheus 3.17과 Grafana 13.0 (사용자 승인). 테스트 219개
+  - `docker compose --profile monitoring up -d`일 때만 켜짐. 화면은 `monitoring/dashboard.json`에 두어 누가 켜도 같음
+  - **보는 것:** 켜져 있는 서버, 5xx, ERROR 로그, 멈춘 환불, 응답 시간 p95, 초당 요청, 가장 긴 줄, 예약 성공과 거절 이유, DB 연결, CPU
+  - 직접 만든 지표는 셋뿐: 업무 오류 수(코드별), 줄 길이, 멈춘 환불 수. 나머지는 Spring Boot가 이미 재고 있던 것
+  - **왜 포트를 나누나:** 지표에는 주소별 요청 수와 오류가 다 나옴. 9091은 밖으로 열지 않고, 상태 확인(`/health`)만 손님이 쓰는 8080에 둠
+  - **왜 5초마다 모으나:** 예약이 몰리는 시간이 10~20초라 기본값 1분이면 놓침
+  - 측정: 대기열을 켠 부하 6회씩, 예약 요청 p95가 넣기 전 9~21ms, 넣은 뒤 8~10ms. 느려진 흔적 없음. '후'를 먼저 재고 '전'을 나중에 재서 번갈아 잰 것은 아님
+  - 그보다 앞서 한 번은 예약 요청 p95 423ms, 다른 손님 화면 365ms로 느렸음. 이후 다시 나타나지 않았고 원인은 확인하지 못함
+  - 서버가 잰 응답 시간은 톰캣 스레드를 얻은 뒤부터라, 요청이 많이 밀리면 손님이 느끼는 시간(k6 약 3초)보다 짧게(약 1.5초) 나옴. DB 연결과 CPU를 함께 봐야 함
+  - 한계: 알림은 보내지 않아 화면을 봐야 앎. 서버를 늘리면 `monitoring/prometheus.yml`에 주소를 더해야 함. Grafana에 로그인이 없으므로 배포할 때 밖으로 열지 않음. 지표는 Prometheus 컨테이너를 지우면 사라짐

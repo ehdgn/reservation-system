@@ -15,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 // @Transactional: 외부 호출 사이사이에 짧게 하나씩 커밋하기 위함. 바깥 트랜잭션이 있으면 거기에 참여한다
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
+    long countByStatus(PaymentStatus status);
+
     @Query("select p from Payment p join fetch p.reservation where p.orderId = :orderId")
     Optional<Payment> findByOrderId(@Param("orderId") String orderId);
 

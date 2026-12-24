@@ -13,6 +13,7 @@ import com.reservation.global.error.ErrorCode;
 import com.reservation.slot.TimeSlotRepository;
 import com.reservation.store.Store;
 import com.reservation.store.StoreRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -37,9 +38,10 @@ public class QueueService {
     private final int admitPerSecond;
     private final int totalAdmitPerSecond;
     private final Duration passTtl;
+    private final MeterRegistry meterRegistry;
 
     public QueueService(StringRedisTemplate redis, StoreRepository storeRepository, TimeSlotRepository timeSlotRepository,
-                        Clock clock,
+                        Clock clock, MeterRegistry meterRegistry,
                         @Value("${queue.admit-per-second}") int admitPerSecond,
                         @Value("${queue.total-admit-per-second}") int totalAdmitPerSecond,
                         @Value("${queue.pass-ttl}") Duration passTtl) {
@@ -47,6 +49,7 @@ public class QueueService {
         this.storeRepository = storeRepository;
         this.timeSlotRepository = timeSlotRepository;
         this.clock = clock;
+        this.meterRegistry = meterRegistry;
         this.admitPerSecond = admitPerSecond;
         this.totalAdmitPerSecond = totalAdmitPerSecond;
         this.passTtl = passTtl;
@@ -100,6 +103,7 @@ public class QueueService {
         if (ahead < 0) { // 줄을 선 적이 없거나 입장권이 만료됨 → 다시 줄을 서야 한다
             throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "순번표 " + id);
         }
+        meterRegistry.summary("queue.ahead").record(ahead);
         return new QueueTicketResponse(id, QueueStatus.WAITING, ahead, null);
     }
 

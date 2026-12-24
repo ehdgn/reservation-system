@@ -105,6 +105,14 @@ sequenceDiagram
 
 예시 식당을 채우는 작업은 두 서버가 동시에 켜지면 부딪히는 것을 이때 찾아 고쳤습니다. `node k6/two-servers.mjs`로 다시 확인할 수 있습니다(약 6분).
 
+### 5. 문제가 생긴 것을 어떻게 알까
+
+응답 시간, 오류, DB 연결, 줄 길이를 Prometheus가 5초마다 모으고 Grafana로 봅니다. 아래는 손님 1,000명이 몰릴 때입니다. **왼쪽은 대기열이 있을 때, 오른쪽은 없을 때**로, 대기열이 없으면 DB 연결을 기다리는 요청이 190개 가까이 쌓이고 상관없는 식당 화면까지 느려집니다.
+
+![손님이 몰릴 때의 Grafana 화면](docs/monitoring.jpg)
+
+지표는 밖으로 열지 않은 포트에만 있어 손님은 볼 수 없습니다. 대기열을 켠 부하를 6회씩 재니 예약 요청 p95는 넣기 전 9~21ms, 넣은 뒤 8~10ms로 느려지지 않았습니다.
+
 ## 문제 해결 기록
 
 **락을 걸었는데도 정원 20명에 56명이 예약됐습니다.**
@@ -153,10 +161,16 @@ http://localhost:8080/login 에서 **손님으로 체험**을 누르면 가입�
 KAKAOPAY_SECRET_KEY=발급받은_키
 ```
 
+### 지표 보기
+
+```bash
+docker compose --profile monitoring up -d   # http://localhost:3000
+```
+
 ### 테스트
 
 ```bash
-./gradlew test            # 테스트 218개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
+./gradlew test            # 테스트 219개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
 ./gradlew lockBenchmark   # 락 방식 비교
 ```
 
