@@ -341,6 +341,18 @@ class StoreSlotApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
     }
 
+    // 막지 않으면 서기 9000년까지 만들어 DB를 채울 수 있다
+    @Test
+    void slots_cannot_be_created_further_than_bookings_can_open() throws Exception {
+        Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
+        long storeId = createStore(owner);
+
+        createSlots(owner, storeId, today.plusDays(90), today.plusDays(90)).andExpect(status().isCreated());
+        createSlots(owner, storeId, today.plusDays(90), today.plusDays(91))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
     @Test
     void slot_list_shows_remaining_seats_after_a_reservation() throws Exception {
         Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);

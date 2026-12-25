@@ -40,6 +40,9 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Store extends BaseTimeEntity {
 
+    // 예약은 방문일보다 최대 이만큼 먼저 열 수 있다. 그보다 먼 시간대는 아무도 예약할 수 없어 만들지도 않는다 (SlotService)
+    public static final int MAX_BOOKING_OPEN_DAYS = 90;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

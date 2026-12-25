@@ -25,7 +25,7 @@ public record CreateStoreRequest(
         @Positive @Max(20) int maxPartySize,
         // 0원이면 결제할 것이 없어 예약이 확정되지 못한다. 예약금은 노쇼 방지의 핵심이라 최소 금액을 둔다
         @Min(1_000) @Max(1_000_000) int depositPerPerson,
-        @Min(0) @Max(90) int bookingOpenDaysBefore,
+        @Min(0) @Max(Store.MAX_BOOKING_OPEN_DAYS) int bookingOpenDaysBefore,
         @NotNull LocalTime bookingOpenTime,
         // 보내지 않으면 쉬는 날 없음
         @Size(max = 6) Set<@NotNull DayOfWeek> closedDays
