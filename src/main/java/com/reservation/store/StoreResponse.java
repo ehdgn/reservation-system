@@ -26,7 +26,8 @@ public record StoreResponse(
         LocalTime bookingOpenTime,
         boolean listed,
         List<DayOfWeek> closedDays,
-        List<LocalDate> holidays
+        List<LocalDate> holidays,
+        String logoUrl // 로고가 없으면 null
 ) {
 
     // owner는 지연 로딩이지만 getId()는 프록시에 이미 있는 값이라 추가 쿼리가 나가지 않는다
@@ -35,7 +36,8 @@ public record StoreResponse(
                 store.getPhone(), store.getOpenTime(), store.getCloseTime(), store.getSlotIntervalMinutes(), store.getStayMinutes(),
                 store.getDefaultCapacity(), store.getMaxPartySize(), store.getDepositPerPerson(),
                 store.getBookingOpenDaysBefore(), store.getBookingOpenTime(), store.isListed(),
-                store.getClosedDays().stream().sorted().toList(), store.getHolidays().stream().sorted().toList());
+                store.getClosedDays().stream().sorted().toList(), store.getHolidays().stream().sorted().toList(),
+                store.getLogoId() == null ? null : "/api/v1/stores/%d/logo?v=%d".formatted(store.getId(), store.getLogoId()));
     }
 
     // 영업 종료 시각이 되는 순간부터는 닫힌 것으로 본다

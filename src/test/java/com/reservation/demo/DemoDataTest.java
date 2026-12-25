@@ -72,6 +72,8 @@ class DemoDataTest extends ApiTestSupport {
         assertThat(count("stores")).isEqualTo(DemoData.STORES.size());
         assertThat(count("time_slots")).isEqualTo(slots).isPositive();
         assertThat(count("members")).isEqualTo(6); // 예시 사장님과 손님 5명
+        assertThat(count("store_logos")).isEqualTo(DemoData.STORES.size());
+        assertThat(jdbcTemplate.queryForObject("SELECT MAX(id) - MIN(id) + 1 FROM store_logos", Integer.class)).as("매시간 다시 올리지 않는다").isEqualTo(DemoData.STORES.size());
     }
 
     // 서버 두 대가 동시에 켜진 상황. 처음이라 사장님도 없을 때와, 사장님만 만들어진 순간에 겹쳤을 때
@@ -93,6 +95,18 @@ class DemoDataTest extends ApiTestSupport {
         assertThat(count("members")).isEqualTo(6);
     }
 
+    // 로고 기능이 생기기 전에 만들어진 예시 식당
+    @Test
+    void sample_stores_without_a_logo_get_one() {
+        demoData.fill();
+        jdbcTemplate.execute("DELETE FROM store_logos");
+
+        demoData.fill();
+
+        assertThat(count("store_logos")).isEqualTo(DemoData.STORES.size());
+        assertThat(DemoData.LOGOS).hasSize(DemoData.STORES.size() + 1);
+    }
+
     // 자정 직후, 영업 중, 자정 직전. 어느 시각에 체험해도 같은 예약이 있고, 노쇼 처리와 빈자리 알림을 해 볼 수 있다
     @ParameterizedTest
     @ValueSource(strings = {"00:00", "12:30", "18:00", "23:59"})
@@ -105,6 +119,7 @@ class DemoDataTest extends ApiTestSupport {
 
         long storeId = storeService.listByOwner(ownerId).getFirst().id();
         assertThat(count("stores")).isEqualTo(1);
+        assertThat(count("store_logos")).isEqualTo(1);
         ReservationInvariants.assertHold(jdbcTemplate, LocalDateTime.now(clock));
         assertThat(jdbcTemplate.queryForList("SELECT DISTINCT status FROM reservations", String.class)).containsExactly("CONFIRMED");
         assertThat(slotService.listByDate(storeId, LocalDate.of(2027, 3, 9))).filteredOn(slot -> slot.remaining() == 0)

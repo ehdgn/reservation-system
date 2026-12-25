@@ -199,6 +199,8 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
 | PATCH | `/api/v1/stores/{storeId}/slots/{slotId}` | 슬롯 정원 변경. 현재 유효 예약 인원보다 작으면 `409` | 해당 사장님 |
 | GET | `/api/v1/stores/{storeId}/reservations?date=` | 가게 예약 현황 | 해당 사장님 |
 | PUT, DELETE | `/api/v1/stores/{storeId}/holidays/{date}` | 그 날짜 쉬기, 다시 예약받기. 여러 번 보내도 결과가 같음 | 해당 사장님 |
+| PUT, DELETE | `/api/v1/stores/{storeId}/logo` | 가게 로고 올리기(JPG 파일을 본문에 그대로), 지우기 | 해당 사장님 |
+| GET | `/api/v1/stores/{storeId}/logo?v={번호}` | 가게 로고. 주소는 가게 응답의 `logoUrl` | 누구나 |
 | POST | `/api/v1/stores/{storeId}/queue-tickets` | 줄 서기, 순번표 발급. 이미 섰으면 같은 순번표 | 손님 |
 | POST | `/api/v1/admin/refunds/{paymentId}/retry` | 멈춘 환불을 처음부터 다시 시도. 멈춘 것이 아니면 `409` | 운영자 |
 | POST | `/api/v1/admin/refunds/{paymentId}/manual-completion` | 직접 돌려줬음으로 기록. 본문 `note` | 운영자 |
@@ -481,3 +483,10 @@ status = 'CONFIRMED'  또는  (status = 'HOLD' 이고 hold_expires_at > :now)
 - 2026-12-25: 체험 계정과 예시 손님(`@example.com`)에게 메일을 보내지 않음. 테스트 249개
   - 받는 사람이 없는 주소라 실제 메일 서버로 보내면 되돌아오고, 되돌아온 메일이 많으면 진짜 손님의 메일도 스팸으로 분류될 수 있음
   - 알림을 만들지 않는 대신 보내기 직전에 거름(`SKIPPED`). 체험 손님도 알림함은 볼 수 있어야 함. 비밀번호 찾기도 같음
+- 2026-12-25: 식당 로고. 새 라이브러리 없음. V13, 테스트 257개
+  - 처음에는 음식 사진으로 만들었다가 로고로 바꿈 (사용자 결정). 사진은 찍은 사람마다 색과 밝기가 달라 화면이 어수선해짐. 예시 식당 로고 9개는 화면과 같은 색으로 Claude Code가 그림(원본 `docs/logos`)
+  - **왜 MySQL인가 (사용자 결정):** 서버가 2대면 서버 폴더의 그림은 한쪽에만 있음. S3는 새 라이브러리와 AWS 계정이 필요하고 배포 전에는 진짜로 확인할 수 없음. 가게마다 200KB 이하 하나라 DB로 충분하고, 가게와 함께 저장되고 지워짐. 그림이 많아져 DB와 백업이 부담되면 S3로 옮김. 주소를 `logoUrl`로 내려주므로 화면은 고치지 않아도 됨
+  - 파일은 `store_logos`에 따로 두고, 가게를 읽을 때는 번호만 같은 쿼리에서 가져옴(`@Formula`). 가게가 늘어도 쿼리 수가 같은 것을 테스트로 확인
+  - 로고를 바꾸면 번호와 주소가 바뀜. 그래서 브라우저가 1년 동안 저장해도 옛 로고가 보이지 않음. 응답에 CSRF 쿠키가 붙으므로 중간 서버는 저장하지 못하게 `private`
+  - 브라우저에서 가운데를 400픽셀 정사각형으로 잘라 올림. 사진을 올려도 찍은 위치 정보가 함께 사라짐. 서버는 파일 이름이나 형식 표시를 믿지 않고 내용이 JPG인지, 크기가 맞는지 다시 확인
+  - 한계: 자를 위치를 고를 수 없음. API로 직접 올린 그림의 위치 정보는 지우지 않음. 부적절한 그림을 걸러내는 기능 없음

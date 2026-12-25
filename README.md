@@ -184,7 +184,7 @@ docker compose exec mysql mysql -ureservation -preservation reservation -e "UPDA
 ### 테스트
 
 ```bash
-./gradlew test            # 테스트 249개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
+./gradlew test            # 테스트 257개. MySQL과 Redis를 Docker로 띄워 실제 DB에서 확인
 ./gradlew lockBenchmark   # 락 방식 비교
 ```
 
@@ -192,7 +192,6 @@ docker compose exec mysql mysql -ureservation -preservation reservation -e "UPDA
 
 ## 아직 없는 것
 
-- 식당 사진
 - 부하 측정은 PC 한 대에서 앱 서버 1대로 했습니다. 서버 2대는 정확성만 확인했고, 처리량이 얼마나 느는지는 재지 않았습니다. 배포 환경에서는 다시 재야 합니다
 
 ## AI 활용

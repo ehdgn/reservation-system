@@ -30,6 +30,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -106,6 +107,10 @@ public class Store extends BaseTimeEntity {
     @Column(name = "holiday_date", nullable = false)
     @BatchSize(size = 50)
     private Set<LocalDate> holidays = new HashSet<>();
+
+    // 로고 번호. 로고가 없으면 null. 로고 파일(store_logos.content)은 읽지 않고, 가게를 읽는 쿼리 하나로 함께 가져온다
+    @Formula("(select p.id from store_logos p where p.store_id = {alias}.id)")
+    private Long logoId;
 
     @Builder
     private Store(

@@ -1,5 +1,8 @@
 package com.reservation.demo;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -66,6 +69,10 @@ public class DemoData {
     // 체험 사장님이 받는 가게. 예약이 늘 열려 있어 손님 화면에서도 바로 써 볼 수 있다
     static final CreateStoreRequest TRIAL_STORE =
             store("온기 국수", "서울 성동구 성수동2가", 9, "11:00", "22:00", 30, 90, 8, 4, 5_000, 14, "00:00");
+
+    // 가게마다 쓸 로고 (src/main/resources/demo). 원본 그림은 docs/logos
+    static final Map<String, String> LOGOS = Map.of("구름 칼국수", "kalguksu", "달빛 포차", "pocha", "참깨 비빔밥", "bibimbap",
+            "연기 화로구이", "hwaro", "반달 만두", "mandu", "모퉁이 파스타", "pasta", "하루 솥밥", "sotbap", "고래 초밥", "sushi", "온기 국수", "guksu");
     private static final int TRIAL_DAYS = 7; // 체험 계정마다 쌓이므로 적게 만든다
 
     private static final List<String> GUESTS = List.of("김민지", "이준호", "박서연", "최도윤", "정하은");
@@ -102,6 +109,7 @@ public class DemoData {
             memberRepository.findByIdForUpdate(ownerId).orElseThrow();
             Set<String> existing = storeService.listByOwner(ownerId).stream().map(StoreResponse::name).collect(Collectors.toSet());
             STORES.stream().filter(store -> !existing.contains(store.name())).forEach(store -> storeService.create(ownerId, store));
+            storeService.listByOwner(ownerId).stream().filter(store -> store.logoUrl() == null).forEach(store -> addLogo(ownerId, store));
 
             LocalDate today = LocalDate.now(clock);
             CreateSlotsRequest days = new CreateSlotsRequest(today, today.plusDays(DAYS_AHEAD));
@@ -119,7 +127,9 @@ public class DemoData {
 
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDate today = now.toLocalDate();
-        Long storeId = storeService.create(ownerId, TRIAL_STORE).id();
+        StoreResponse created = storeService.create(ownerId, TRIAL_STORE);
+        addLogo(ownerId, created);
+        Long storeId = created.id();
         Store store = storeRepository.findById(storeId).orElseThrow();
         store.unlist();
         slotService.createSlots(ownerId, storeId, new CreateSlotsRequest(today, today.plusDays(TRIAL_DAYS)));
@@ -139,6 +149,14 @@ public class DemoData {
         reservationRepository.saveAll(reservations);
         reservations.forEach(r -> reservationRepository.changeStatus(r.getId(), ReservationStatus.HOLD, ReservationStatus.CONFIRMED,
                 null, bookedAt(r.getTimeSlot(), now)));
+    }
+
+    private void addLogo(Long ownerId, StoreResponse store) {
+        try (InputStream logo = DemoData.class.getResourceAsStream("/demo/" + LOGOS.get(store.name()) + ".jpg")) {
+            storeService.changeLogo(ownerId, store.id(), logo.readAllBytes());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     // 이미 시작한 시간은 하루 전에 예약한 것으로 한다

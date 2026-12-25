@@ -41,7 +41,7 @@ public class TrialCleaner {
             "DELETE FROM vacancy_watches WHERE member_id = :id OR time_slot_id IN " + STORE_SLOTS,
             "DELETE FROM reservations WHERE id IN " + RESERVATIONS,
             "DELETE FROM time_slots WHERE store_id IN (SELECT id FROM stores WHERE owner_id = :id)",
-            "DELETE FROM stores WHERE owner_id = :id", // 휴무일은 함께 지워진다 (ON DELETE CASCADE)
+            "DELETE FROM stores WHERE owner_id = :id", // 휴무일과 로고는 함께 지워진다 (ON DELETE CASCADE)
             "DELETE FROM members WHERE id = :id");
 
     private final JdbcClient jdbc;

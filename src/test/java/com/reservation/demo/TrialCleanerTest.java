@@ -78,6 +78,7 @@ class TrialCleanerTest extends ApiTestSupport {
                 .containsExactlyInAnyOrder(DemoData.OWNER_EMAIL, REAL);
         assertThat(count("members")).as("예시 사장님, 예시 손님 5명, 진짜 손님").isEqualTo(7);
         assertThat(count("stores")).isEqualTo(DemoData.STORES.size());
+        assertThat(count("store_logos")).isEqualTo(DemoData.STORES.size());
         assertThat(count("time_slots")).isEqualTo(sampleSlots);
         assertThat(jdbcTemplate.queryForList("SELECT member_id FROM reservations", Long.class)).containsExactly(id(REAL));
         assertThat(count("payments")).isEqualTo(1);

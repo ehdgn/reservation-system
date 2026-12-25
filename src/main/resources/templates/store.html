@@ -4,7 +4,10 @@
 <body>
 <header th:replace="~{fragments :: header}"></header>
 <main class="container">
-    <h1 th:text="${store.name}">가게</h1>
+    <div class="store-title">
+        <img th:if="${store.logoUrl != null}" class="store-logo" th:src="${store.logoUrl}" alt="">
+        <h1 th:text="${store.name}">가게</h1>
+    </div>
     <p class="store-facts">
         <span th:text="${store.address}">주소</span>
         <span th:text="|영업 ${store.openTime}~${store.closeTime}|">영업 11:00~22:00</span>

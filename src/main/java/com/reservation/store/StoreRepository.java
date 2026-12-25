@@ -3,6 +3,7 @@ package com.reservation.store;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import jakarta.persistence.criteria.Predicate;
@@ -50,6 +51,18 @@ public interface StoreRepository extends JpaRepository<Store, Long>, JpaSpecific
             order by coalesce(p.teams, 0) desc, s.id desc
             """)
     List<Long> findPopularIds(@Param("from") LocalDateTime from, Limit limit);
+
+    // 있던 로고를 지우고 새 번호로 넣는다. 한 문장이라 지우기만 하고 끝나는 일이 없다
+    @Modifying(flushAutomatically = true)
+    @Query(value = "REPLACE INTO store_logos (store_id, content) VALUES (:storeId, :content)", nativeQuery = true)
+    void replaceLogo(@Param("storeId") Long storeId, @Param("content") byte[] content);
+
+    @Modifying(flushAutomatically = true)
+    @Query(value = "DELETE FROM store_logos WHERE store_id = :storeId", nativeQuery = true)
+    void removeLogo(@Param("storeId") Long storeId);
+
+    @Query(value = "SELECT content FROM store_logos WHERE store_id = :storeId AND id = :logoId", nativeQuery = true)
+    Optional<byte[]> findLogo(@Param("storeId") Long storeId, @Param("logoId") Long logoId);
 
     // 이미 있는 날짜면 그대로 둔다. 동시에 두 번 눌러도 기본키 충돌로 실패하지 않는다
     @Modifying(flushAutomatically = true, clearAutomatically = true)

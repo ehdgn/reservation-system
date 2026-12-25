@@ -13,12 +13,13 @@ function cookie(name) {
 }
 
 export async function api(method, path, body) {
+    const file = body instanceof Blob; // 로고는 JSON으로 바꾸지 않고 그대로 보낸다
     let response;
     try {
         response = await fetch('/api/v1' + path, {
             method,
-            headers: {'X-XSRF-TOKEN': cookie('XSRF-TOKEN'), ...(body && {'Content-Type': 'application/json'})},
-            body: body && JSON.stringify(body)
+            headers: {'X-XSRF-TOKEN': cookie('XSRF-TOKEN'), ...(body && {'Content-Type': file ? body.type : 'application/json'})},
+            body: file || !body ? body : JSON.stringify(body)
         });
     } catch {
         throw new ApiError('NETWORK', '서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.');

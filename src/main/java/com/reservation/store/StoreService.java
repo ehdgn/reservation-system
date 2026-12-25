@@ -1,5 +1,7 @@
 package com.reservation.store;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -9,6 +11,11 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
+
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 
 import com.reservation.global.error.BusinessException;
 import com.reservation.global.error.ErrorCode;
@@ -30,6 +37,8 @@ public class StoreService {
     private final Clock clock;
     private final StringRedisTemplate redis;
 
+    public static final int MAX_LOGO_BYTES = 200 * 1024;
+    private static final int MAX_LOGO_PIXELS = 1000;
     private static final int MAX_QUERY_LENGTH = 50;
     private static final int POPULAR_DAYS = 30;
     private static final String POPULAR_KEY = "store:popular";
@@ -92,6 +101,45 @@ public class StoreService {
     public void removeHoliday(Long ownerId, Long storeId, LocalDate date) {
         getOwned(ownerId, storeId);
         storeRepository.removeHoliday(storeId, date);
+    }
+
+    @Transactional
+    public void changeLogo(Long ownerId, Long storeId, byte[] content) {
+        getOwned(ownerId, storeId);
+        checkLogo(content);
+        storeRepository.replaceLogo(storeId, content);
+    }
+
+    @Transactional
+    public void removeLogo(Long ownerId, Long storeId) {
+        getOwned(ownerId, storeId);
+        storeRepository.removeLogo(storeId);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] logo(Long storeId, Long logoId) {
+        return storeRepository.findLogo(storeId, logoId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "가게 " + storeId + "의 로고 " + logoId));
+    }
+
+    // 화면(owner.js)이 줄여서 보내지만 API를 직접 부를 수도 있으므로 다시 확인한다.
+    // 파일 이름이나 Content-Type은 보내는 쪽이 마음대로 적을 수 있어 내용을 본다. 크기만 읽고 그림을 펼치지는 않아 빠르다
+    private static void checkLogo(byte[] content) {
+        if (content.length > MAX_LOGO_BYTES) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "로고는 " + MAX_LOGO_BYTES / 1024 + "KB까지 올릴 수 있습니다");
+        }
+        ImageReader reader = ImageIO.getImageReadersByFormatName("jpeg").next();
+        try (ImageInputStream input = new MemoryCacheImageInputStream(new ByteArrayInputStream(content))) {
+            reader.setInput(input);
+            // 용량은 작아도 펼치면 아주 큰 그림은 손님의 휴대폰을 느리게 한다
+            if (Math.max(reader.getWidth(0), reader.getHeight(0)) > MAX_LOGO_PIXELS) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "로고의 가로와 세로는 " + MAX_LOGO_PIXELS + "픽셀까지입니다");
+            }
+        } catch (IOException e) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "JPG 그림이 아닙니다");
+        } finally {
+            reader.dispose();
+        }
     }
 
     private Store getOwned(Long ownerId, Long storeId) {

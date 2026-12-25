@@ -130,6 +130,7 @@ erDiagram
 - 슬롯의 예약 오픈 시점 = `slot_date - booking_open_days_before`일의 `booking_open_time`. 저장하지 않고 계산해요 (정규화). 몰림 부하 테스트의 기준 시각이에요.
 
 - 매주 쉬는 요일은 `store_closed_days (store_id, day_of_week)`에 요일마다 한 줄로 저장해요 (V4). 슬롯을 만들 때 건너뛰고, 예약할 때도 다시 확인해요.
+- 로고는 `store_logos (id, store_id, content)`에 가게마다 하나 저장해요 (V13). `store`에 두면 가게를 읽을 때마다 큰 파일까지 읽게 돼서 나눴어요. 바꾸면 새 `id`가 생겨 로고 주소도 바뀌어요.
 - 명절처럼 하루만 쉬는 날은 `store_holidays (store_id, holiday_date)`에 저장해요 (V7). 두 칸을 합친 기본키라 같은 날짜가 두 번 들어가지 않아요.
 - 요일별 영업 시간은 아직 없어요.
 
@@ -233,6 +234,7 @@ MySQL InnoDB는 외래키 컬럼에 인덱스를 자동으로 만들어요. 아�
 |---|---|---|
 | member | UNIQUE(email) | 로그인할 때마다 이메일로 조회. 중복 가입 방지 |
 | time_slot | UNIQUE(store_id, slot_date, start_time) | 가게 날짜별 슬롯 조회(`WHERE store_id = ? AND slot_date = ?`)가 가장 잦은 조회. 같은 슬롯을 두 번 만드는 것도 막음. `store_id` 외래키 인덱스 역할도 함 |
+| store_logo | UNIQUE(store_id) | 가게마다 하나만. 가게 목록에서 파일을 읽지 않고 번호만 찾음. `store_id` 외래키 인덱스 역할도 함 |
 | reservation | (time_slot_id, status) | 예약할 때마다 실행하는 정원 합계 쿼리(`WHERE time_slot_id = ? AND (status = 'CONFIRMED' OR (status = 'HOLD' AND hold_expires_at > :now))`). 사장님 예약 현황 조회에도 쓰임. `time_slot_id` 외래키 인덱스 역할도 함 |
 | reservation | (status, hold_expires_at) | 만료 스케줄러가 1분마다 `WHERE status = 'HOLD' AND hold_expires_at <= :now` 실행 |
 | payment | UNIQUE(order_id) | 결제 콜백과 결과 화면에서 주문번호로 조회 |

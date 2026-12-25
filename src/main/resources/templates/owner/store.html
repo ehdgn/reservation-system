@@ -82,6 +82,18 @@
     <p class="notice" id="slots-result" role="status" hidden></p>
     <p class="form-error" id="slots-error" role="alert" hidden></p>
 
+    <h2>가게 로고</h2>
+    <p>식당 목록과 예약 화면에 보입니다. 그림의 가운데를 정사각형으로 잘라 씁니다. 새로 올리면 바뀝니다.</p>
+    <div class="logo-actions" id="logo">
+        <img th:if="${store.logoUrl != null}" class="store-logo" th:src="${store.logoUrl}" alt="지금 올라가 있는 가게 로고">
+        <div>
+            <label class="form-label" for="logo-file" th:text="${store.logoUrl == null} ? '로고 고르기' : '다른 로고로 바꾸기'">로고 고르기</label>
+            <input class="form-control" type="file" id="logo-file" accept="image/*">
+        </div>
+        <button th:if="${store.logoUrl != null}" type="button" class="btn btn-outline-danger">로고 지우기</button>
+    </div>
+    <p class="form-error" id="logo-error" role="alert" hidden></p>
+
     <h2>가게 정보 고치기</h2>
     <form id="store-info-form" class="row g-3 store-info">
         <div class="col-12">

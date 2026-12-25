@@ -1,10 +1,30 @@
-// 사장님: 가게 등록, 시간대 만들기, 정원 바꾸기, 쉬는 날, 방문·노쇼 처리
-import {api, confirmDialog, onSubmit, run, values} from './app.js';
+// 사장님: 가게 등록, 시간대 만들기, 정원 바꾸기, 쉬는 날, 가게 로고, 방문·노쇼 처리
+import {api, ApiError, confirmDialog, onSubmit, run, values} from './app.js';
 
 onSubmit(document.getElementById('store-form'), async form => {
     const store = await api('POST', '/stores', form);
     location.href = '/owner/stores/' + store.id;
 });
+
+// 가운데를 정사각형으로 잘라 줄인다. 휴대폰 사진은 한 장에 몇 MB라 그대로 올리면 목록이 느려진다.
+// 다시 그리면 사진에 숨어 있는 찍은 위치(GPS) 정보도 사라진다
+async function shrink(file) {
+    let image;
+    try {
+        image = await createImageBitmap(file);
+    } catch {
+        throw new ApiError('LOGO', '열 수 없는 파일입니다. JPG나 PNG 그림을 골라 주세요.');
+    }
+    const side = Math.min(image.width, image.height);
+    const size = Math.min(400, side); // 가장 크게 보일 때가 80픽셀. 화면이 촘촘한 휴대폰에서도 또렷하게 넉넉히 둔다
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff'; // PNG의 투명한 부분은 JPG에서 검게 나온다
+    context.fillRect(0, 0, size, size);
+    context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, size, size);
+    return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .9));
+}
 
 const page = document.getElementById('owner-store');
 if (page) {
@@ -42,6 +62,20 @@ if (page) {
         if (await run(form.querySelector('button'), error,
             () => api('PATCH', `/stores/${storeId}/slots/${slotId}`, values(form)))) location.reload();
     }));
+
+    const logoError = document.getElementById('logo-error');
+    document.getElementById('logo-file').addEventListener('change', async event => {
+        const input = event.currentTarget;
+        const [file] = input.files;
+        if (!file) return;
+        if (await run(input, logoError, async () => api('PUT', `/stores/${storeId}/logo`, await shrink(file)))) location.reload();
+        else input.value = ''; // 같은 파일을 다시 골라도 다시 시도하게 한다
+    });
+    page.querySelector('#logo button')?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        if (!await confirmDialog('가게 로고를 지울까요?', '로고 지우기')) return;
+        if (await run(button, logoError, () => api('DELETE', `/stores/${storeId}/logo`))) location.reload();
+    });
 
     onSubmit(document.getElementById('store-info-form'), async form => {
         await api('PATCH', `/stores/${storeId}`, form);

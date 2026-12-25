@@ -72,6 +72,7 @@ public class WithdrawalService {
                 throw new BusinessException(ErrorCode.UPCOMING_RESERVATION_EXISTS, "가게 " + store.getId());
             }
             store.closeForGood();
+            storeRepository.removeLogo(store.getId()); // 사장님이 올린 것이라 남길 이유가 없다
         }
     }
 }
