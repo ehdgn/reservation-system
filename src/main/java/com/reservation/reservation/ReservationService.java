@@ -89,6 +89,11 @@ public class ReservationService {
         if (reservationRepository.existsUnpaidByMember(memberId, now)) {
             throw new BusinessException(ErrorCode.UNPAID_RESERVATION_EXISTS, "회원 " + memberId);
         }
+        // 한 사람이 겹치는 시간을 여러 개 잡아 되팔지 못하게 한다. 한 번에 두 곳에 있을 수 없으므로 다른 가게의 예약도 본다.
+        // 결제 전 예약은 바로 위에서 막았으니 확정된 것만 보면 된다
+        if (reservationRepository.findConfirmedSlots(memberId, slot.getSlotDate()).stream().anyMatch(slot::overlaps)) {
+            throw new BusinessException(ErrorCode.OVERLAPPING_RESERVATION, "회원 " + memberId + ", 슬롯 " + slotId);
+        }
         return reservationRepository.save(Reservation.hold(member, slot, partySize, now)).getId();
     }
 

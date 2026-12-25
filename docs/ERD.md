@@ -195,7 +195,7 @@ HAVING SUM(r.party_size) > s.capacity;
 
 - 예약 하나에 결제가 여러 건일 수 있어요 (결제 창을 닫고 다시 시도하는 경우). 승인(`APPROVED`)된 것은 최대 1건이고, 이건 `ReservationService.confirmPaid`에서 보장해요. 두 번째로 결제된 건 바로 환불 대기가 돼요.
 - 환불은 예약당 한 번뿐이라 (취소는 한 번만 가능) 별도 환불 테이블 없이 `canceled_amount`, `canceled_at`으로 충분해요.
-- `refund_attempts`(시도한 횟수)와 `next_refund_at`(다음에 시도할 시각)으로 환불 재시도를 늦추고 멈춰요 (V6). 10번 실패하면 `status = 'REFUND_FAILED'`예요.
+- `refund_attempts`(시도한 횟수)와 `next_refund_at`(다음에 시도할 시각)으로 환불 재시도를 늦추고 멈춰요 (V6). 10번 실패하면 `status = 'REFUND_FAILED'`예요. 결제됐는지 하루 동안 확인하지 못한 결제(`approved_at`이 비어 있음)도 이 상태로 운영자에게 넘겨요.
 - 멈춘 환불은 운영자가 처리해요 (V12). `refund_error`는 마지막으로 실패한 이유, `refund_note`와 `refund_handled_by`(FK → member)는 카카오페이로 안 되어 직접 돌려줬을 때 어떻게, 누가 했는지예요.
 - `reservation.deposit_amount`는 "받아야 할 금액", `payment.amount`는 "실제로 받은 금액"이라 서로 다른 사실이에요. 승인 요청에 금액을 함께 보내서, 준비 때와 다르면 카카오페이가 거절하게 해요.
 

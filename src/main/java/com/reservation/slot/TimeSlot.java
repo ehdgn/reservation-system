@@ -75,6 +75,11 @@ public class TimeSlot extends BaseTimeEntity {
         return minuteOfDay(minuteOfDay(startTime) - store.getStayMinutes() + 1);
     }
 
+    // 두 시간대의 이용 시간이 겹치나. 가게가 달라도 된다 (가게마다 이용 시간이 다르므로 각자의 것으로 본다)
+    public boolean overlaps(TimeSlot other) {
+        return slotDate.equals(other.slotDate) && !startTime.isAfter(other.lastSeatedMinute()) && !other.startTime.isAfter(lastSeatedMinute());
+    }
+
     // LocalTime에 분을 더하고 빼면 자정을 넘을 때 반대쪽으로 돌아가므로 그날 안으로 자른다
     private static LocalTime minuteOfDay(int minute) {
         return LocalTime.ofSecondOfDay(Math.clamp(minute, 0, 24 * 60 - 1) * 60L);

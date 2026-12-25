@@ -206,6 +206,31 @@ class OverlappingStayTest extends ApiTestSupport {
         ReservationInvariants.assertHold(jdbcTemplate, expires);
     }
 
+    // 한 사람이 저녁 시간을 통째로 잡아 되팔 수 있었다. 다른 가게도, 이용 시간의 끝도 함께 확인한다
+    @Test
+    void one_person_cannot_be_in_two_places_at_once() {
+        openStore("11:00", "22:00", 30, 90, 8);
+        long me = customer();
+        long dinner = reservationService.hold(me, slot("18:00"), 2);
+        jdbcTemplate.update("UPDATE reservations SET status = 'CONFIRMED'");
+
+        for (String time : new String[]{"17:00", "18:30", "19:00"}) {
+            assertThatThrownBy(() -> reservationService.hold(me, slot(time), 2)).as(time).hasMessageContaining("OVERLAPPING_RESERVATION");
+        }
+        cancelAfterHold(me, "16:30"); // 18:00에 끝난다
+        cancelAfterHold(me, "19:30");
+
+        openStore("11:00", "22:00", 60, 60, 8); // 이용 시간이 60분인 다른 가게
+        assertThatThrownBy(() -> reservationService.hold(me, slot("19:00"), 2)).hasMessageContaining("OVERLAPPING_RESERVATION");
+        cancelAfterHold(me, "17:00");
+        reservationService.changeStatus(me, dinner, ReservationStatus.CANCELED);
+        cancelAfterHold(me, "19:00");
+    }
+
+    private void cancelAfterHold(long memberId, String time) {
+        reservationService.changeStatus(memberId, reservationService.hold(memberId, slot(time), 2), ReservationStatus.CANCELED);
+    }
+
     private void openStore(String open, String close, int interval, int stay, int capacity) {
         storeId = storeService.create(ownerId, new CreateStoreRequest("식당", "서울", "02-000-0000", LocalTime.parse(open),
                 LocalTime.parse(close), interval, stay, capacity, 8, 5000, 14, LocalTime.of(10, 0), null)).id();

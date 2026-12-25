@@ -33,6 +33,8 @@ public class PaymentService {
     static final Duration STALE_AFTER = Duration.ofMinutes(2);
     // 2분부터 두 배씩 기다린다. 마지막 시도까지 약 17시간이라 카카오페이가 하루 가까이 멈춰도 환불된다
     static final int MAX_REFUND_ATTEMPTS = 10;
+    // 결제됐는지 이만큼 물어봐도 답을 못 들으면 운영자에게 넘긴다. 예약은 이미 만료됐으므로 돈을 받았다면 돌려줘야 한다
+    static final Duration APPROVAL_GIVE_UP = Duration.ofDays(1);
     private static final Limit BATCH = Limit.of(20);
 
     private final PaymentClient paymentClient;
@@ -124,7 +126,17 @@ public class PaymentService {
     // 승인 요청을 보냈지만 결과를 못 들은 결제. 짐작하지 않고 카카오페이의 기록을 따른다
     private void recoverApproval(Payment payment) {
         if (!claimStale(payment)) return;
-        PaymentClient.Order order = paymentClient.getOrder(payment.getTid());
+        PaymentClient.Order order;
+        try {
+            order = paymentClient.getOrder(payment.getTid());
+        } catch (RuntimeException e) {
+            LocalDateTime now = now();
+            if (!now.isBefore(payment.getCreatedAt().plus(APPROVAL_GIVE_UP))
+                    && paymentRepository.stopApproval(payment.getId(), cut("결제됐는지 확인하지 못함. " + e.getMessage()), now) == 1) {
+                log.error("하루 동안 결제됐는지 확인하지 못해 멈춤. 카카오페이 기록 확인 필요: 결제 {}", payment.getId());
+            }
+            throw e;
+        }
         if (order.paid()) {
             reservationService.confirmPaid(payment, order.approvedAt());
         } else {
@@ -140,12 +152,19 @@ public class PaymentService {
 
         try {
             // 지난번 환불 요청이 성공했는데 응답만 못 받았을 수 있다. 그대로 다시 보내면 50% 환불이 두 번 나가 전액이 된다
-            if (paymentClient.getOrder(payment.getTid()).canceledAmount() == 0) {
+            PaymentClient.Order order = paymentClient.getOrder(payment.getTid());
+            // 확인하지 못해 넘어온 결제(stopApproval)를 다시 물어보니 돈이 나간 적이 없다. 돌려줄 것도, 알릴 것도 없다
+            if (payment.getApprovedAt() == null && !order.paid() && order.canceledAmount() == 0) {
+                paymentRepository.markNeverPaid(payment.getId(), now());
+                log.info("결제되지 않은 것을 확인: 결제 {}", payment.getId());
+                return;
+            }
+            if (order.canceledAmount() == 0) {
                 paymentClient.cancel(payment.getTid(), payment.getRefundAmount());
             }
         } catch (RuntimeException e) {
             boolean stop = attempt >= MAX_REFUND_ATTEMPTS;
-            paymentRepository.failRefund(payment.getId(), stop ? PaymentStatus.REFUND_FAILED : PaymentStatus.REFUNDING, reason(e), now());
+            paymentRepository.failRefund(payment.getId(), stop ? PaymentStatus.REFUND_FAILED : PaymentStatus.REFUNDING, cut(String.valueOf(e.getMessage())), now());
             if (stop) {
                 log.error("환불 {}번 실패로 멈춤. 카카오페이 기록 확인 필요: 결제 {}, {}원", attempt, payment.getId(), payment.getRefundAmount());
             }
@@ -158,8 +177,7 @@ public class PaymentService {
         log.info("환불 완료: 결제 {}, {}원", payment.getId(), payment.getRefundAmount());
     }
 
-    private String reason(RuntimeException e) {
-        String message = String.valueOf(e.getMessage());
+    private String cut(String message) {
         return message.substring(0, Math.min(message.length(), 500)); // refund_error 칸의 길이
     }
 

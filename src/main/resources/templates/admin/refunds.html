@@ -5,7 +5,7 @@
 <header th:replace="~{fragments :: header}"></header>
 <main class="container" id="refunds">
     <h1>환불 확인</h1>
-    <p class="lead-text">한 번 이상 실패한 환불입니다. 끝나면 목록에서 사라집니다.</p>
+    <p class="lead-text">한 번 이상 실패한 환불과, 결제됐는지 하루 동안 확인하지 못한 결제입니다. 끝나면 목록에서 사라집니다.</p>
     <p class="notice" id="notice" role="status" hidden></p>
     <p th:if="${refunds.totalElements == 0}" class="empty">실패한 환불이 없습니다.</p>
     <ul class="refund-list" th:unless="${refunds.empty}">
@@ -32,7 +32,7 @@
                     <form data-manual th:data-amount="|${#numbers.formatInteger(r.refundAmount, 1, 'COMMA')}원|">
                         <label class="form-label" th:for="|note-${r.paymentId}|">어떻게 돌려줬나요?</label>
                         <input class="form-control" th:id="|note-${r.paymentId}|" name="note" maxlength="200" required placeholder="예: 12월 24일 손님 계좌로 이체">
-                        <div class="form-text">먼저 카카오페이에서 이 거래번호가 이미 환불되지 않았는지 확인하세요. 계좌번호는 적지 마세요.</div>
+                        <div class="form-text">먼저 카카오페이에서 이 거래번호가 결제된 것이 맞는지, 이미 환불되지 않았는지 확인하세요. 계좌번호는 적지 마세요.</div>
                         <p class="form-error" role="alert" hidden></p>
                         <button type="submit" class="btn btn-outline-primary">직접 돌려줬음으로 표시</button>
                     </form>

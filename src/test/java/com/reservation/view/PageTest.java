@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -81,6 +82,21 @@ class PageTest extends ApiTestSupport {
         mockMvc.perform(get("/stores/" + storeId).param("date", "2027-04-10")).andExpect(content().string(allOf(
                 containsString(day + "04-30"), not(containsString(day + "05-01")), not(containsString(day + "03-02")))));
         mockMvc.perform(get("/owner/stores/" + storeId).cookie(owner)).andExpect(content().string(containsString("value=\"2027-04-30\"")));
+    }
+
+    // 자바는 10억 년까지 받지만 MySQL은 9999년까지라, 그 밖의 날짜를 넣으면 500이 났다
+    @Test
+    void absurd_dates_are_bad_requests() throws Exception {
+        for (String date : new String[]{"-999999999-01-01", "+999999999-12-31", "0000-01-01", "abc"}) {
+            mockMvc.perform(get("/stores/" + storeId).param("date", date)).andExpect(status().isBadRequest());
+            mockMvc.perform(get("/owner/stores/" + storeId).param("date", date).cookie(owner)).andExpect(status().isBadRequest());
+            mockMvc.perform(get("/api/v1/stores/" + storeId + "/slots").param("date", date)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+            mockMvc.perform(delete("/api/v1/stores/" + storeId + "/holidays/" + date).cookie(owner).with(csrf())).andExpect(status().isBadRequest());
+        }
+        for (String date : new String[]{"", "0001-01-01", "9999-12-31"}) {
+            mockMvc.perform(get("/stores/" + storeId).param("date", date)).andExpect(status().isOk());
+        }
     }
 
     @Test

@@ -32,6 +32,7 @@ public enum ErrorCode {
     STORE_CLOSED(HttpStatus.CONFLICT, "가게가 쉬는 날입니다. 다른 날짜를 골라 주세요."),
     SLOT_CLOSED(HttpStatus.CONFLICT, "이미 시작된 시간대는 예약할 수 없습니다."),
     DUPLICATE_RESERVATION(HttpStatus.CONFLICT, "이미 이 시간대에 예약이 있습니다."),
+    OVERLAPPING_RESERVATION(HttpStatus.CONFLICT, "이용 시간이 겹치는 다른 예약이 있습니다. 다른 시간을 고르거나 그 예약을 먼저 취소해 주세요."),
     UNPAID_RESERVATION_EXISTS(HttpStatus.CONFLICT, "결제를 기다리는 예약이 있습니다. 먼저 결제하거나 취소해 주세요."),
     RESERVATION_RESTRICTED(HttpStatus.FORBIDDEN, "노쇼가 반복되어 당분간 예약할 수 없습니다."),
     INVALID_STATUS_TRANSITION(HttpStatus.CONFLICT, "지금 상태에서는 이 변경을 할 수 없습니다."),

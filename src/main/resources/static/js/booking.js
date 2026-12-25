@@ -192,10 +192,10 @@ function setUp() {
             if (mine.stopped) return; // 이미 그만둔 줄의 오류
             dialog.close();
             showError(error, e);
-            if (e.code === 'DUPLICATE_RESERVATION' || e.code === 'UNPAID_RESERVATION_EXISTS') {
+            if (['DUPLICATE_RESERVATION', 'OVERLAPPING_RESERVATION', 'UNPAID_RESERVATION_EXISTS'].includes(e.code)) {
                 const link = document.createElement('a');
                 link.href = '/reservations';
-                link.textContent = '내 예약에서 확인하거나 결제하기';
+                link.textContent = e.code === 'OVERLAPPING_RESERVATION' ? '내 예약에서 확인하기' : '내 예약에서 확인하거나 결제하기';
                 error.append(' ', link);
             }
             error.scrollIntoView({block: 'center'});

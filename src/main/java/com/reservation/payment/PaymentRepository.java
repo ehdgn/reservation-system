@@ -108,6 +108,25 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             """)
     int failRefund(@Param("id") Long id, @Param("to") PaymentStatus to, @Param("error") String error, @Param("now") LocalDateTime now);
 
+    // 결제됐는지 끝내 모르는 것. 돈을 받았을 수 있으므로 전액을 "돌려줄 돈"으로 적어 멈춘 환불과 함께 운영자가 처리한다
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Payment p
+            set p.status = com.reservation.payment.PaymentStatus.REFUND_FAILED, p.refundAmount = p.amount, p.refundError = :error, p.updatedAt = :now
+            where p.id = :id and p.status = com.reservation.payment.PaymentStatus.APPROVING
+            """)
+    int stopApproval(@Param("id") Long id, @Param("error") String error, @Param("now") LocalDateTime now);
+
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Payment p
+            set p.status = com.reservation.payment.PaymentStatus.FAILED, p.refundAmount = 0, p.updatedAt = :now
+            where p.id = :id and p.status = com.reservation.payment.PaymentStatus.REFUNDING and p.approvedAt is null
+            """)
+    int markNeverPaid(@Param("id") Long id, @Param("now") LocalDateTime now);
+
     // 처음부터 다시 센다. 이유는 지우지 않아 끝날 때까지 운영자 목록에 남는다
     @Transactional
     @Modifying(flushAutomatically = true, clearAutomatically = true)

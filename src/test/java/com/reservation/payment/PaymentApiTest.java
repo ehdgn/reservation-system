@@ -1,5 +1,6 @@
 package com.reservation.payment;
 
+import static org.hamcrest.Matchers.allOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
@@ -33,6 +34,8 @@ import com.reservation.reservation.ReservationService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
@@ -257,6 +260,38 @@ class PaymentApiTest extends ApiTestSupport {
         clock.setNow(BOOKED.plus(PaymentService.STALE_AFTER));
         paymentService.finishPending();
         assertState("CONFIRMED", "APPROVED", DEPOSIT);
+    }
+
+    // 승인 응답도, 그 뒤의 조회도 답이 없으면 영원히 물어보며 손님은 탈퇴도 못 했다. 하루가 지나면 운영자에게 보인다
+    @ParameterizedTest
+    @EnumSource(names = {"TIMEOUT_AFTER", "TIMEOUT_BEFORE"})
+    void approval_nobody_can_check_is_handed_to_the_admin(Failure approval) throws Exception {
+        boolean charged = approval == Failure.TIMEOUT_AFTER;
+        int paid = charged ? DEPOSIT : 0;
+        kakao.approveFailure = approval;
+        callback(prepare(), "approve?pg_token=token");
+        kakao.orderFailure = Failure.REJECTED;
+        clock.setNow(HOLD_EXPIRES);
+        reservationService.expireHolds();
+
+        clock.setNow(BOOKED.plus(PaymentService.APPROVAL_GIVE_UP).minusSeconds(1));
+        paymentService.finishPending();
+        assertState("EXPIRED", "APPROVING", paid);
+        clock.setNow(LocalDateTime.now(clock).plus(PaymentService.STALE_AFTER));
+        paymentService.finishPending();
+        assertState("EXPIRED", "REFUND_FAILED", paid);
+
+        Cookie admin = admin();
+        mockMvc.perform(get("/admin/refunds").cookie(admin)).andExpect(content().string(allOf(
+                containsString("결제됐는지 확인하지 못함"), containsString("10,000원"))));
+        kakao.orderFailure = Failure.NONE;
+        refundDesk(admin, lastPaymentId(), "retry", null).andExpect(status().isNoContent());
+        paymentService.finishPending();
+
+        assertState("EXPIRED", charged ? "CANCELED" : "FAILED", 0);
+        assertThat(kakao.cancelCalls).hasValue(charged ? 1 : 0);
+        if (charged) assertNotices("REFUNDED");
+        else assertNotices(); // 받은 적 없는 돈을 돌려줬다고 알리지 않는다
     }
 
     @Test

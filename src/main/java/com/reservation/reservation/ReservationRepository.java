@@ -8,6 +8,7 @@ import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
 import com.reservation.member.Role;
+import com.reservation.slot.TimeSlot;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -62,6 +63,15 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
               and r.status = com.reservation.reservation.ReservationStatus.HOLD and r.holdExpiresAt > :now
             """)
     boolean existsUnpaidByMember(@Param("memberId") Long memberId, @Param("now") LocalDateTime now);
+
+    // 손님이 그날 가기로 한 시간대. 모든 가게를 본다. 겹치는지는 가게마다 다른 이용 시간을 알아야 해서 TimeSlot.overlaps가 판단한다.
+    // member_id 외래키 인덱스를 탄다
+    @Query("""
+            select s from Reservation r join r.timeSlot s join fetch s.store
+            where r.member.id = :memberId and s.slotDate = :date
+              and r.status = com.reservation.reservation.ReservationStatus.CONFIRMED
+            """)
+    List<TimeSlot> findConfirmedSlots(@Param("memberId") Long memberId, @Param("date") LocalDate date);
 
     // 탈퇴를 막는 예약: 오늘부터의 확정 예약(시작했어도 방문 처리 전이면 포함)과 결제를 기다리는 예약
     String UPCOMING = """

@@ -24,6 +24,7 @@ public class FakePaymentClient implements PaymentClient {
     public final AtomicInteger cancelCalls = new AtomicInteger();
     public volatile Failure approveFailure;
     public volatile Failure cancelFailure;
+    public volatile Failure orderFailure;
     public volatile Runnable duringApprove; // 승인을 기다리는 사이에 일어나는 일
 
     public FakePaymentClient() {
@@ -37,6 +38,7 @@ public class FakePaymentClient implements PaymentClient {
         cancelCalls.set(0);
         approveFailure = Failure.NONE;
         cancelFailure = Failure.NONE;
+        orderFailure = Failure.NONE;
         duringApprove = () -> { };
     }
 
@@ -69,6 +71,7 @@ public class FakePaymentClient implements PaymentClient {
 
     @Override
     public Order getOrder(String tid) {
+        run(orderFailure, () -> { });
         boolean isPaid = paid.containsKey(tid);
         return new Order(isPaid, isPaid ? APPROVED_AT : null, canceled.getOrDefault(tid, 0));
     }
