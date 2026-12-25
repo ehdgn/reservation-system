@@ -24,6 +24,10 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Member extends BaseTimeEntity {
 
+    // DB는 e와 é처럼 모양만 다른 글자를 같은 이메일로 본다. 받으면 글자를 바꿔 가며 로그인 횟수 제한을 피할 수 있어 영문, 숫자, 기호만 받는다
+    static final String EMAIL_CHARS = "[!-~]*";
+    static final String EMAIL_CHARS_MESSAGE = "이메일은 영문, 숫자, 기호만 쓸 수 있습니다";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

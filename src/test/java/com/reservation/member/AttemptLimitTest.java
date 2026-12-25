@@ -10,6 +10,8 @@ import java.util.concurrent.Future;
 
 import com.reservation.ApiTestSupport;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,6 +36,16 @@ class AttemptLimitTest extends ApiTestSupport {
         assertThat(login(ATTACKER, "neighbor@test.com", PASSWORD)).as("같은 인터넷을 쓰는 다른 손님").isEqualTo(200);
         assertThat(redisTemplate.keys("limit:*")).isNotEmpty()
                 .allSatisfy(key -> assertThat(redisTemplate.getExpire(key)).as("저절로 풀리는 시간(초)").isBetween(1L, 600L));
+    }
+
+    // DB에는 모두 victim@test.com으로 보인다. 받아 주면 글자를 바꿀 때마다 횟수가 새로 시작된다
+    @ParameterizedTest
+    @ValueSource(strings = {"víctim@test.com", "ｖictim@test.com", "victim\\u0001@test.com"})
+    void lookalike_emails_do_not_get_more_tries(String lookalike) throws Exception {
+        signUp("victim@test.com", Role.CUSTOMER);
+        assertThat(login(ATTACKER, lookalike, PASSWORD)).isEqualTo(400);
+        assertThat(signUpFrom(ATTACKER, lookalike)).isEqualTo(400);
+        assertThat(send(ATTACKER, "/api/v1/password-resets", "{\"email\":\"%s\"}".formatted(lookalike))).isEqualTo(400);
     }
 
     // 비밀번호를 확인한 뒤에 세면, 한꺼번에 보낸 요청이 모두 "아직 0번"을 보고 지나간다
