@@ -105,6 +105,7 @@ public class PageController {
     @GetMapping("/account")
     public String account(@AuthenticationPrincipal LoginMember loginMember, Model model) {
         model.addAttribute("member", loginMember);
+        model.addAttribute("phone", memberService.phone(loginMember.getId()));
         return "account";
     }
 

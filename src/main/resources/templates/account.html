@@ -5,7 +5,9 @@
 <header th:replace="~{fragments :: header}"></header>
 <main class="container narrow" th:with="trial=${member.email.startsWith('demo-') and member.email.endsWith('@example.com')}, role=${member.role.name()}">
     <h1>내 계정</h1>
-    <p><strong th:text="${member.name}">김손님</strong><br><span th:unless="${trial}" th:text="${member.email}">customer@example.com</span></p>
+    <p><strong th:text="${member.name}">김손님</strong><br><span th:unless="${trial}" th:text="${member.email}">customer@example.com</span><br><span th:unless="${trial}" th:text="${phone}">010-1234-5678</span></p>
+    <!-- 본인 확인 없이 고치게 하면 예약을 사고팔 수 있다: 산 사람의 이름과 번호로 바꿔 주면 가게가 알 수 없다 -->
+    <p th:if="${!trial and role == 'CUSTOMER'}" class="form-text">가게가 예약한 손님을 확인할 때 쓰므로 이름과 전화번호는 바꿀 수 없습니다.</p>
     <p th:if="${trial}" class="notice">체험 계정은 만든 지 하루가 지나면 저절로 지워집니다.</p>
     <p th:unless="${trial}"><a href="/password-reset">비밀번호 바꾸기</a></p>
 

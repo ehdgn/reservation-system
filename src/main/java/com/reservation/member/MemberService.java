@@ -30,6 +30,13 @@ public class MemberService {
         return memberRepository.findById(memberId).filter(m -> m.isRestricted(now)).map(Member::getRestrictedUntil);
     }
 
+    // 내 계정 화면에만 보여준다. 세션과 MemberResponse에는 전화번호를 담지 않으므로 DB에서 읽는다
+    @Transactional(readOnly = true)
+    public String phone(Long memberId) {
+        return memberRepository.findById(memberId).map(Member::getPhone)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "회원 " + memberId));
+    }
+
     // 가입과 비밀번호 찾기가 함께 쓴다
     String encode(String password) {
         if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {

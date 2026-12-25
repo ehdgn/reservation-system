@@ -2,6 +2,7 @@ package com.reservation.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -133,7 +134,8 @@ class WithdrawalTest extends ApiTestSupport {
 
     @Test
     void account_page_and_who_can_withdraw() throws Exception {
-        mockMvc.perform(get("/account").cookie(customer)).andExpect(content().string(containsString("withdraw-form")));
+        mockMvc.perform(get("/account").cookie(customer)).andExpect(content().string(allOf(containsString("withdraw-form"),
+                containsString("010-1234-5678"), containsString("바꿀 수 없습니다"))));
         mockMvc.perform(get("/account").cookie(owner)).andExpect(content().string(containsString("가게가 목록에서 사라지고")));
         Cookie trial = signUpAndLogin("demo-" + "a".repeat(32) + "@example.com", Role.CUSTOMER);
         mockMvc.perform(get("/account").cookie(trial)).andExpect(content().string(not(containsString("withdraw-form"))));
