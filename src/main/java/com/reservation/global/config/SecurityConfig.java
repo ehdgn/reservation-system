@@ -20,6 +20,18 @@ import org.springframework.security.web.context.SecurityContextRepository;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+    // 화면이 불러올 수 있는 곳을 우리 서버와 지금 쓰는 주소로만 정한다. 누가 글에 스크립트를 끼워 넣어도 브라우저가 실행하지 않는다.
+    // 화면에 외부 파일을 더하면(fragments.html) 여기에도 더해야 한다. data:는 Bootstrap과 app.css가 아이콘을 CSS 안에 넣는 방식
+    private static final String CONTENT_SECURITY_POLICY = String.join("; ",
+            "default-src 'self'",
+            "style-src 'self' https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/ https://fonts.googleapis.com",
+            "font-src https://fonts.gstatic.com",
+            "img-src 'self' data:",
+            "object-src 'none'",
+            "base-uri 'none'",
+            "form-action 'self'",
+            "frame-ancestors 'none'");
+
     private final SecurityErrorHandler securityErrorHandler;
 
     @Bean
@@ -57,6 +69,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 // 로그인 뒤 돌아갈 주소는 ?next=로 넘긴다. 기본 방식은 로그인 안 한 방문마다 Redis에 세션을 만든다
                 .requestCache(cache -> cache.disable())
+                .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY)))
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(securityErrorHandler)
                         .accessDeniedHandler(securityErrorHandler));

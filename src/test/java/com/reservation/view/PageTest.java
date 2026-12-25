@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -51,6 +52,13 @@ class PageTest extends ApiTestSupport {
                                 {"slotId":%d,"partySize":2}
                                 """.formatted(slotId(storeId, DAY, 7))))
                 .andExpect(status().isCreated()).andReturn());
+    }
+
+    // 끼워 넣은 스크립트를 브라우저가 실행하지 않게 하는 설정. unsafe-inline을 허락하면 소용이 없어진다
+    @Test
+    void pages_only_run_our_own_scripts() throws Exception {
+        mockMvc.perform(get("/stores")).andExpect(header().string("Content-Security-Policy",
+                allOf(containsString("default-src 'self'"), not(containsString("unsafe")))));
     }
 
     @Test
