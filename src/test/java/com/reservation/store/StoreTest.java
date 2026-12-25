@@ -3,7 +3,10 @@ package com.reservation.store;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
 
 import com.reservation.member.Member;
 import com.reservation.member.Role;
@@ -37,7 +40,7 @@ class StoreTest {
                 .owner(new Member("owner@test.com", "hash", "사장님", "010-0000-0000", Role.OWNER))
                 .name("식당").openTime(LocalTime.of(11, 0)).closeTime(LocalTime.of(22, 0))
                 .slotIntervalMinutes(60).stayMinutes(90)
-                .defaultCapacity(20).maxPartySize(6).bookingOpenTime(LocalTime.of(10, 0))
+                .defaultCapacity(20).maxPartySize(6).bookingOpenDay(1).bookingOpenTime(LocalTime.of(10, 0))
                 .build();
 
         assertThat(store.slotStartTimes()).endsWith(LocalTime.of(20, 0));
@@ -52,11 +55,22 @@ class StoreTest {
     }
 
     @Test
-    void booking_opens_n_days_before_at_configured_time() {
-        Store store = store(LocalTime.of(11, 0), LocalTime.of(22, 0), 60); // 14일 전 10:00 오픈
+    void a_whole_month_opens_together_in_the_month_before() {
+        Store store = store(LocalTime.of(11, 0), LocalTime.of(22, 0), 60); // 매달 22일 10:00 오픈
 
-        assertThat(store.bookingOpensAt(java.time.LocalDate.of(2027, 3, 8)))
-                .isEqualTo(java.time.LocalDateTime.of(2027, 2, 22, 10, 0));
+        for (String day : List.of("2027-03-01", "2027-03-31")) { // 2월에는 31일이 없다
+            assertThat(store.bookingOpensAt(LocalDate.parse(day))).isEqualTo("2027-02-22T10:00:00");
+        }
+        assertThat(store.bookingOpensAt(LocalDate.of(2027, 1, 1))).as("해가 바뀌어도").isEqualTo("2026-12-22T10:00:00");
+    }
+
+    @Test
+    void next_opening_moves_to_the_next_month_once_this_month_has_opened() {
+        Store store = store(LocalTime.of(11, 0), LocalTime.of(22, 0), 60);
+
+        assertThat(store.nextBookingOpening(LocalDateTime.parse("2027-01-22T10:00:00"))).isEqualTo("2027-01-22T10:00:00");
+        assertThat(store.nextBookingOpening(LocalDateTime.parse("2027-01-22T10:00:01"))).isEqualTo("2027-02-22T10:00:00");
+        assertThat(store.nextBookingOpening(LocalDateTime.parse("2027-01-31T12:00:00"))).isEqualTo("2027-02-22T10:00:00");
     }
 
     @Test
@@ -72,7 +86,7 @@ class StoreTest {
                 .openTime(open).closeTime(close)
                 .slotIntervalMinutes(intervalMinutes)
                 .defaultCapacity(20).maxPartySize(6).depositPerPerson(5000)
-                .bookingOpenDaysBefore(14).bookingOpenTime(LocalTime.of(10, 0))
+                .bookingOpenDay(22).bookingOpenTime(LocalTime.of(10, 0))
                 .build();
     }
 }

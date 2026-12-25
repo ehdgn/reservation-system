@@ -86,19 +86,19 @@ class StoreSlotApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
     }
 
-    // 예약을 한 건도 받을 수 없는 설정: 간격이 영업 시간보다 길거나, 당일 마지막 시간대가 지난 뒤에 예약이 열린다
+    // 예약을 받을 수 없는 설정: 이용 시간이 영업 시간보다 길거나, 예약 여는 날이 없는 달이 있다
     @Test
     void store_that_could_never_take_a_booking_is_rejected() throws Exception {
         Cookie owner = signUpAndLogin("owner@test.com", Role.OWNER);
-        String sameDay = STORE_JSON.replace("\"bookingOpenDaysBefore\":14", "\"bookingOpenDaysBefore\":0");
 
         for (String json : new String[]{
                 STORE_JSON.replace("22:00", "13:00").replace("\"slotIntervalMinutes\":60", "\"slotIntervalMinutes\":240"),
-                sameDay.replace("10:00", "21:00")}) {
+                STORE_JSON.replace("\"bookingOpenDay\":22", "\"bookingOpenDay\":0"),
+                STORE_JSON.replace("\"bookingOpenDay\":22", "\"bookingOpenDay\":29")}) {
             createStoreRequest(owner, json).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
         }
-        createStoreRequest(owner, sameDay.replace("10:00", "20:59")).andExpect(status().isCreated());
+        createStoreRequest(owner, STORE_JSON.replace("\"bookingOpenDay\":22", "\"bookingOpenDay\":28")).andExpect(status().isCreated());
     }
 
     @Test
@@ -258,7 +258,7 @@ class StoreSlotApiTest extends ApiTestSupport {
                 .andExpect(status().isBadRequest());
         changeClosedDays(owner, storeId, "\"HOLIDAY\"").andExpect(status().isBadRequest());
         changeClosedDays(owner, storeId, "null").andExpect(status().isBadRequest());
-        createStoreRequest(owner, STORE_JSON.replace("\"bookingOpenDaysBefore\"", "\"closedDays\":[\"MONDAY\"],\"bookingOpenDaysBefore\""))
+        createStoreRequest(owner, STORE_JSON.replace("\"bookingOpenDay\"", "\"closedDays\":[\"MONDAY\"],\"bookingOpenDay\""))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.closedDays[0]").value("MONDAY"));
     }
 
@@ -348,6 +348,8 @@ class StoreSlotApiTest extends ApiTestSupport {
         long storeId = createStore(owner);
 
         createSlots(owner, storeId, today.plusDays(90), today.plusDays(90)).andExpect(status().isCreated());
+        createSlots(owner, storeId, today, today.plusDays(61)).andExpect(status().isCreated()); // 두 달 치
+        createSlots(owner, storeId, today, today.plusDays(62)).andExpect(status().isBadRequest());
         createSlots(owner, storeId, today.plusDays(90), today.plusDays(91))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));

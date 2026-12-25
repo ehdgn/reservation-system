@@ -44,7 +44,7 @@ erDiagram
         int default_capacity
         int max_party_size
         int deposit_per_person
-        int booking_open_days_before
+        int booking_open_day
         time booking_open_time
         boolean listed
         datetime created_at
@@ -123,11 +123,11 @@ erDiagram
 | default_capacity | INT | NOT NULL | 슬롯을 만들 때 쓰는 기본 정원 |
 | max_party_size | INT | NOT NULL | 예약 1건 최대 인원 (예: 6) |
 | deposit_per_person | INT | NOT NULL | 1인당 예약금 |
-| booking_open_days_before | INT | NOT NULL | 방문일 며칠 전에 예약을 여는지 (예: 14) |
+| booking_open_day | INT | NOT NULL | 매달 며칠에 다음 달 예약을 여는지 (V14, 1~28). 29~31일은 없는 달이 있어 받지 않음 |
 | booking_open_time | TIME | NOT NULL | 예약 오픈 시각 (예: 10:00) |
 | listed | BOOLEAN | NOT NULL, 기본 TRUE | 식당 목록과 인기 순위에 보일지 (V10). 체험 사장님의 예시 가게만 FALSE |
 
-- 슬롯의 예약 오픈 시점 = `slot_date - booking_open_days_before`일의 `booking_open_time`. 저장하지 않고 계산해요 (정규화). 몰림 부하 테스트의 기준 시각이에요.
+- 슬롯의 예약 오픈 시점 = 방문하는 달의 바로 앞 달 `booking_open_day`일 `booking_open_time`. 저장하지 않고 계산해요 (정규화). 몰림 부하 테스트의 기준 시각이에요.
 
 - 매주 쉬는 요일은 `store_closed_days (store_id, day_of_week)`에 요일마다 한 줄로 저장해요 (V4). 슬롯을 만들 때 건너뛰고, 예약할 때도 다시 확인해요.
 - 로고는 `store_logos (id, store_id, content)`에 가게마다 하나 저장해요 (V13). `store`에 두면 가게를 읽을 때마다 큰 파일까지 읽게 돼서 나눴어요. 바꾸면 새 `id`가 생겨 로고 주소도 바뀌어요.

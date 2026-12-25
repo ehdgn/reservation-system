@@ -24,7 +24,7 @@ class ReservationApiTest extends ApiTestSupport {
 
     static final LocalDate DAY = LocalDate.of(2027, 3, 8);                              // 방문일
     static final LocalDateTime SLOT_START = DAY.atTime(18, 0);                          // 18:00 슬롯
-    static final LocalDateTime OPENS_AT = DAY.minusDays(14).atTime(10, 0);              // 예약 오픈: 14일 전 10:00
+    static final LocalDateTime OPENS_AT = LocalDateTime.of(2027, 2, 22, 10, 0);        // 3월 예약 오픈: 2월 22일 10:00
     static final LocalDateTime BOOKING_TIME = LocalDateTime.of(2027, 3, 1, 12, 0);      // 평소 예약하는 시각
 
     Cookie owner;

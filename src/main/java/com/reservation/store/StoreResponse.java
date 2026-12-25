@@ -22,7 +22,7 @@ public record StoreResponse(
         int defaultCapacity,
         int maxPartySize,
         int depositPerPerson,
-        int bookingOpenDaysBefore,
+        int bookingOpenDay,
         LocalTime bookingOpenTime,
         boolean listed,
         List<DayOfWeek> closedDays,
@@ -35,7 +35,7 @@ public record StoreResponse(
         return new StoreResponse(store.getId(), store.getOwner().getId(), store.getName(), store.getAddress(),
                 store.getPhone(), store.getOpenTime(), store.getCloseTime(), store.getSlotIntervalMinutes(), store.getStayMinutes(),
                 store.getDefaultCapacity(), store.getMaxPartySize(), store.getDepositPerPerson(),
-                store.getBookingOpenDaysBefore(), store.getBookingOpenTime(), store.isListed(),
+                store.getBookingOpenDay(), store.getBookingOpenTime(), store.isListed(),
                 store.getClosedDays().stream().sorted().toList(), store.getHolidays().stream().sorted().toList(),
                 store.getLogoId() == null ? null : "/api/v1/stores/%d/logo?v=%d".formatted(store.getId(), store.getLogoId()));
     }
@@ -73,6 +73,6 @@ public record StoreResponse(
     }
 
     public LocalDateTime bookingOpensAt(LocalDate slotDate) {
-        return Store.bookingOpensAt(slotDate, bookingOpenDaysBefore, bookingOpenTime);
+        return Store.bookingOpensAt(slotDate, bookingOpenDay, bookingOpenTime);
     }
 }

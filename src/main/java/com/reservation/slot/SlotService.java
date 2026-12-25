@@ -28,8 +28,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SlotService {
 
-    // 한 번에 너무 많이 만들지 않도록 (실수로 1년치를 요청하는 경우 등)
-    private static final int MAX_DAYS_PER_REQUEST = 31;
+    // 한 번에 너무 많이 만들지 않도록 (실수로 1년치를 요청하는 경우 등). 이번 달 1일부터 다음 달 말일까지는 한 번에 만들 수 있다
+    private static final int MAX_DAYS_PER_REQUEST = 62;
+    // 예약은 다음 달 치까지만 열린다. 오픈 날이 1일이어도 한 달 전부터 준비할 수 있을 만큼만 둔다
+    private static final int MAX_DAYS_AHEAD = 90;
 
     private final TimeSlotRepository timeSlotRepository;
     private final StoreRepository storeRepository;
@@ -56,8 +58,8 @@ public class SlotService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "한 번에 최대 " + MAX_DAYS_PER_REQUEST + "일까지 만들 수 있습니다");
         }
 
-        if (request.to().isAfter(today.plusDays(Store.MAX_BOOKING_OPEN_DAYS))) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "오늘부터 " + Store.MAX_BOOKING_OPEN_DAYS + "일 뒤까지만 만들 수 있습니다");
+        if (request.to().isAfter(today.plusDays(MAX_DAYS_AHEAD))) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "오늘부터 " + MAX_DAYS_AHEAD + "일 뒤까지만 만들 수 있습니다");
         }
 
         // 이미 있는 슬롯은 건너뛴다 → 같은 요청을 두 번 보내도 중복이 생기지 않는다 (DB에도 UNIQUE 제약이 있음)

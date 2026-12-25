@@ -1,7 +1,7 @@
 // 예약 오픈 순간 부하 측정. 5주차 "적용 전" 숫자(docs/lock-comparison.md)는 대기열 단계가 없던 커밋 02098c0의 이 파일로 쟀다.
 //
 // 상황: 인기 슬롯 하나(정원 20)에 VUS명이 동시에 몰린다. 각자 슬롯 목록을 보고 → 대기열에서 기다리고 → 2명 예약을 시도한다.
-// 주의: 09:55~10:00(KST)에는 오픈 직전이라 입장이 멈춘다. 그 시간은 피해서 실행한다
+// 주의: 매달 마지막 날 23:55~24:00(KST)에는 오픈 직전이라 입장이 멈춘다. 그 시간은 피해서 실행한다
 // 실행 (앱은 docker compose로 띄운 상태):
 //   docker run --rm --network proj_default -v "${PWD}/k6:/scripts" grafana/k6 run -e VUS=300 /scripts/booking-open-baseline.js
 import http from 'k6/http';
@@ -88,7 +88,7 @@ export function setup() {
         name: '합정 국밥', address: '서울 마포구 합정동', phone: '02-000-0000',
         openTime: '11:00', closeTime: '22:00', slotIntervalMinutes: 60,
         defaultCapacity: 20, maxPartySize: 6, depositPerPerson: 5000,
-        bookingOpenDaysBefore: 14, bookingOpenTime: '10:00',
+        bookingOpenDay: 1, bookingOpenTime: '00:00',
     }), params(csrf, owner));
     if (store.status !== 201) throw new Error(`가게 생성 실패: ${store.status} ${store.body}`);
     const storeId = store.json('id');

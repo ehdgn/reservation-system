@@ -57,13 +57,14 @@
             <input class="form-control" id="depositPerPerson" name="depositPerPerson" type="number" min="1000" max="1000000" value="5000" required>
         </div>
         <div class="col-6">
-            <label class="form-label" for="bookingOpenDaysBefore">며칠 전부터 예약받나요?</label>
-            <input class="form-control" id="bookingOpenDaysBefore" name="bookingOpenDaysBefore" type="number" min="0" max="90" value="14" required>
+            <label class="form-label" for="bookingOpenDay">매달 예약 여는 날(일)</label>
+            <input class="form-control" id="bookingOpenDay" name="bookingOpenDay" type="number" min="1" max="28" value="1" aria-describedby="open-help" required>
         </div>
         <div class="col-6">
             <label class="form-label" for="bookingOpenTime">예약 여는 시각</label>
-            <input class="form-control" id="bookingOpenTime" name="bookingOpenTime" type="time" value="10:00" required>
+            <input class="form-control" id="bookingOpenTime" name="bookingOpenTime" type="time" value="10:00" aria-describedby="open-help" required>
         </div>
+        <div class="col-12 form-text" id="open-help">이 시각에 다음 달 예약이 한꺼번에 열립니다. 예를 들어 1일 10:00이면, 3월 1일 10시에 4월 예약이 모두 열립니다. 모든 달에 있는 날짜여야 해서 28일까지 고를 수 있습니다.</div>
         </fieldset>
         <p class="form-error mt-3" role="alert" hidden></p>
         <button class="btn btn-primary w-100 mt-4" type="submit">가게 등록하기</button>

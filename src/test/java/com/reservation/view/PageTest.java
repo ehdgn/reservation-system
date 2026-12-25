@@ -71,6 +71,18 @@ class PageTest extends ApiTestSupport {
                         containsString("로그인하고 예약하기"))));
     }
 
+    // 지금은 3월 1일이고 4월 예약은 3월 22일에 열린다. 아직 못 여는 달도 언제 열리는지 보여준다
+    @Test
+    void dates_are_grouped_by_month_with_the_opening_time() throws Exception {
+        String day = "/stores/" + storeId + "?date=2027-";
+        mockMvc.perform(get("/stores/" + storeId)).andExpect(content().string(allOf(
+                containsString("예약 받는 중"), containsString("3월 22일 10:00에 열림"), containsString("매달"),
+                containsString(day + "03-31"), containsString(day + "04-01"), not(containsString(day + "04-02")))));
+        mockMvc.perform(get("/stores/" + storeId).param("date", "2027-04-10")).andExpect(content().string(allOf(
+                containsString(day + "04-30"), not(containsString(day + "05-01")), not(containsString(day + "03-02")))));
+        mockMvc.perform(get("/owner/stores/" + storeId).cookie(owner)).andExpect(content().string(containsString("value=\"2027-04-30\"")));
+    }
+
     @Test
     void search_keeps_the_words_on_the_next_page_and_escapes_them() throws Exception {
         for (int i = 0; i < 20; i++) createStore(owner); // 21곳이면 두 쪽

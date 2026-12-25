@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 
@@ -59,7 +58,7 @@ public class QueueService {
     public QueueTicketResponse join(Long memberId, Long storeId) {
         Store store = storeRepository.findById(storeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "가게 " + storeId));
-        return run(memberId, storeId, String.valueOf(millisOfDay(store.getBookingOpenTime())));
+        return run(memberId, storeId, String.valueOf(millis(store.nextBookingOpening(LocalDateTime.now(clock)))));
     }
 
     // 몰렸을 때 가장 많이 불리는 조회라 DB를 쓰지 않고 Redis만 본다
@@ -84,13 +83,12 @@ public class QueueService {
         }
     }
 
-    private QueueTicketResponse run(Long memberId, Long storeId, String openTime) {
+    private QueueTicketResponse run(Long memberId, Long storeId, String opensAt) {
         String prefix = "queue:store:" + storeId;
         List<?> result = redis.execute(SCRIPT,
-                List.of(prefix + ":waiting", prefix + ":seq", prefix + ":window", prefix + ":open-time", "queue:total"),
+                List.of(prefix + ":waiting", prefix + ":seq", prefix + ":window", prefix + ":opens-at", "queue:total"),
                 memberId.toString(), storeId.toString(),
-                String.valueOf(clock.millis()), String.valueOf(millisOfDay(LocalTime.now(clock))),
-                String.valueOf(admitPerSecond), String.valueOf(passTtl.toMillis()), openTime,
+                String.valueOf(clock.millis()), String.valueOf(admitPerSecond), String.valueOf(passTtl.toMillis()), opensAt,
                 String.valueOf(totalAdmitPerSecond));
         long expiresAt = (Long) result.get(0);
         long ahead = (Long) result.get(1);
@@ -107,7 +105,7 @@ public class QueueService {
         return new QueueTicketResponse(id, QueueStatus.WAITING, ahead, null);
     }
 
-    private static long millisOfDay(LocalTime time) {
-        return time.toNanoOfDay() / 1_000_000;
+    private long millis(LocalDateTime time) {
+        return time.atZone(clock.getZone()).toInstant().toEpochMilli();
     }
 }

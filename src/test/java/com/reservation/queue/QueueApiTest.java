@@ -39,7 +39,7 @@ class QueueApiTest extends ApiTestSupport {
 
     static final LocalDate DAY = LocalDate.of(2027, 3, 8);
     static final LocalDateTime NOON = LocalDateTime.of(2027, 3, 1, 12, 0);
-    static final LocalDateTime OPENS_AT = LocalDateTime.of(2027, 3, 1, 10, 0); // STORE_JSON의 bookingOpenTime
+    static final LocalDateTime OPENS_AT = LocalDateTime.of(2027, 3, 22, 10, 0); // 4월 예약이 열리는 때 (STORE_JSON)
     static final Duration PASS_TTL = Duration.ofMinutes(5);
     static final long FIRST = 1_000_000; // 줄만 서는 가짜 회원 ID (Redis에만 있고 회원 테이블에는 없다)
 
@@ -137,6 +137,16 @@ class QueueApiTest extends ApiTestSupport {
         clock.setNow(OPENS_AT);
         assertThat(queue.get(FIRST, storeId).status()).isEqualTo(QueueStatus.ADMITTED);
         assertThat(queue.get(FIRST + 3, storeId).status()).as("오픈 순간에도 초당 3명").isEqualTo(QueueStatus.WAITING);
+    }
+
+    // 여는 날이 아니면 같은 시각이어도 멈추지 않는다. 이미 열린 날짜를 예약하러 온 손님이 이유 없이 기다리게 된다
+    @Test
+    void other_days_are_not_paused_at_the_opening_time() {
+        QueueService queue = server();
+        for (LocalDateTime day : List.of(OPENS_AT.minusDays(1), OPENS_AT.plusDays(1))) {
+            clock.setNow(day.minusSeconds(1));
+            assertThat(queue.join(FIRST + day.getDayOfMonth(), storeId).status()).isEqualTo(QueueStatus.ADMITTED);
+        }
     }
 
     @Test

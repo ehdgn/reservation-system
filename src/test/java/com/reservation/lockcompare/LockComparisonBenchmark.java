@@ -330,7 +330,7 @@ class LockComparisonBenchmark {
                 .owner(owner).name("벤치 식당").address("서울").phone("02-000-0000")
                 .openTime(LocalTime.of(11, 0)).closeTime(LocalTime.of(22, 0)).slotIntervalMinutes(60)
                 .defaultCapacity(SMALL_CAPACITY).maxPartySize(6).depositPerPerson(5000)
-                .bookingOpenDaysBefore(14).bookingOpenTime(LocalTime.of(10, 0))
+                .bookingOpenDay(1).bookingOpenTime(LocalTime.of(10, 0))
                 .build());
         LocalDate date = LocalDate.now(clock).plusDays(7);
         smallSlotId = timeSlotRepository.save(new TimeSlot(store, date, LocalTime.of(18, 0), SMALL_CAPACITY)).getId();

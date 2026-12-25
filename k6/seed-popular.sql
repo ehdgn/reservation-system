@@ -5,9 +5,9 @@ SET @owner = (SELECT MIN(id) FROM members WHERE role = 'OWNER');
 SET @customer = (SELECT MIN(id) FROM members WHERE role = 'CUSTOMER');
 
 INSERT INTO stores (owner_id, name, address, phone, open_time, close_time, slot_interval_minutes, stay_minutes, default_capacity, max_party_size,
-                    deposit_per_person, booking_open_days_before, booking_open_time, created_at, updated_at)
+                    deposit_per_person, booking_open_day, booking_open_time, created_at, updated_at)
 WITH RECURSIVE n AS (SELECT 1 i UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
-SELECT @owner, CONCAT('측정 식당 ', i), '서울', '02-000-0000', '11:00', '22:00', 60, 60, 20, 6, 5000, 14, '10:00', NOW(6), NOW(6) FROM n;
+SELECT @owner, CONCAT('측정 식당 ', i), '서울', '02-000-0000', '11:00', '22:00', 60, 60, 20, 6, 5000, 1, '10:00', NOW(6), NOW(6) FROM n;
 
 SET @first = LAST_INSERT_ID();
 INSERT INTO time_slots (store_id, slot_date, start_time, capacity, created_at, updated_at)

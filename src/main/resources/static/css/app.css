@@ -130,6 +130,12 @@ h2 { font-size: 1.5rem; margin: 2.25rem 0 .75rem; }
 .store-title h1 { margin: 0; }
 .store-logo { flex: none; width: 5rem; height: 5rem; object-fit: cover; border-radius: .5rem; }
 .store-facts { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; color: var(--quiet); }
+.months { display: flex; gap: 1.5rem; margin-bottom: .75rem; border-bottom: 1px solid var(--line); }
+.months a { padding: .35rem 0; border-bottom: 3px solid transparent; color: var(--quiet); text-decoration: none; }
+.months a:hover { border-color: var(--line); }
+.months a[aria-current] { border-color: var(--leaf); color: var(--ink); }
+.months strong { display: block; font-family: var(--display); font-weight: 400; font-size: 1.35rem; line-height: 1.3; }
+.months span { font-size: .875rem; }
 .days { display: flex; gap: .25rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 4px; scrollbar-width: thin; padding: 4px 4px .75rem; }
 .days a { scroll-snap-align: start; flex: 0 0 4rem; display: flex; flex-direction: column; align-items: center; padding: .5rem 0; border-radius: .5rem; color: inherit; text-decoration: none; }
 .days a:hover { background: #edf2f0; }

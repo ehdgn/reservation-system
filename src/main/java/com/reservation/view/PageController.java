@@ -119,7 +119,12 @@ public class PageController {
 
         model.addAttribute("store", store);
         model.addAttribute("date", selected);
-        model.addAttribute("days", today.datesUntil(today.plusDays(store.bookingOpenDaysBefore() + 1)).toList());
+        // 예약은 달마다 열리므로 날짜도 이번 달과 다음 달로 나눠 보여준다. 아직 안 열린 다음 달도 언제 열리는지 볼 수 있게 한다
+        LocalDate nextMonth = today.plusMonths(1).withDayOfMonth(1);
+        LocalDate firstDay = selected.isBefore(nextMonth) ? today : nextMonth;
+        model.addAttribute("months", List.of(today, nextMonth));
+        model.addAttribute("days", firstDay.datesUntil(firstDay.plusMonths(1).withDayOfMonth(1)).toList());
+        model.addAttribute("now", now);
         // 쉬는 날과 이미 시작한 시간은 예약할 수 없으니 보여주지 않는다
         model.addAttribute("slots", store.isClosedOn(selected) ? List.of() : slotService.listByDate(storeId, selected).stream()
                 .filter(s -> now.isBefore(selected.atTime(s.startTime())))
@@ -200,6 +205,7 @@ public class PageController {
         model.addAttribute("teams", coming.size());
         model.addAttribute("guests", coming.stream().mapToInt(StoreReservationResponse::partySize).sum());
         model.addAttribute("now", now);
+        model.addAttribute("nextMonthEnd", today.plusMonths(2).withDayOfMonth(1).minusDays(1));
         return "owner/store";
     }
 

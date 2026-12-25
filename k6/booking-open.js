@@ -53,7 +53,7 @@ const kst = (ms) => new Date(ms + 9 * 3600 * 1000).toISOString();
 function createStore(name, openTime, date) {
     const store = http.post(`${BASE}/api/v1/stores`, JSON.stringify({
         name, address: '서울 마포구 합정동', phone: '02-000-0000', openTime: '11:00', closeTime: '22:00', slotIntervalMinutes: 60, stayMinutes: STAY,
-        defaultCapacity: 20, maxPartySize: 6, depositPerPerson: 5000, bookingOpenDaysBefore: 14, bookingOpenTime: openTime,
+        defaultCapacity: 20, maxPartySize: 6, depositPerPerson: 5000, bookingOpenDay: Number(kst(Date.now()).slice(8, 10)), bookingOpenTime: openTime,
     }), auth(users.owner));
     if (store.status !== 201) throw new Error(`가게 생성 실패: ${store.status} ${store.body}`);
     const id = store.json('id');
@@ -64,7 +64,9 @@ function createStore(name, openTime, date) {
 
 export function setup() {
     const openAt = Math.ceil(Date.now() / 1000) * 1000 + LEAD * 1000;
-    const date = kst(openAt + 14 * 86400 * 1000).slice(0, 10); // 방문일 14일 전에 열리므로 오늘 열리는 날짜
+    const [year, month, day] = kst(openAt).slice(0, 10).split('-').map(Number);
+    if (day > 28) throw new Error('예약 여는 날은 28일까지라 29~31일에는 오늘 열리는 가게를 만들 수 없습니다');
+    const date = new Date(Date.UTC(year, month, 15)).toISOString().slice(0, 10); // 오늘 다음 달 예약이 모두 열린다. 그중 15일을 노린다
     // 대기열이 없는 경우는 이미 열린 가게로 만들어 입장권을 미리 받게 하고, 손님이 정각을 맞춘다
     const quietId = createStore('서촌 비빔밥', '00:00:00', date);
     const hot = [...Array(STORES)].map(() => {

@@ -8,6 +8,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -52,23 +53,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class DemoData {
 
     static final String OWNER_EMAIL = "demo-owner@example.com";
-    static final int DAYS_AHEAD = 30; // 시간대 만들기는 한 번에 31일까지 (오늘 포함)
 
     // 인기 순위가 같으면 나중에 만든 가게가 먼저 나온다. 홈에 보일 네 곳을 뒤에 둔다
     static final List<CreateStoreRequest> STORES = List.of(
-            store("구름 칼국수", "서울 종로구 계동", 1, "11:00", "21:00", 60, 60, 24, 6, 3_000, 7, "09:00", DayOfWeek.MONDAY),
-            store("달빛 포차", "서울 중구 을지로3가", 2, "17:00", "23:00", 60, 120, 30, 8, 5_000, 14, "12:00", DayOfWeek.SUNDAY),
-            store("참깨 비빔밥", "서울 종로구 통인동", 3, "10:30", "20:30", 60, 60, 20, 4, 3_000, 7, "10:00", DayOfWeek.SUNDAY),
-            store("연기 화로구이", "서울 영등포구 문래동3가", 4, "16:00", "23:00", 60, 120, 28, 8, 10_000, 14, "11:00"),
-            store("반달 만두", "서울 종로구 익선동", 5, "11:00", "21:00", 60, 60, 16, 4, 3_000, 7, "10:00", DayOfWeek.WEDNESDAY),
-            store("모퉁이 파스타", "서울 용산구 용산동2가", 6, "11:30", "22:00", 90, 90, 18, 6, 10_000, 14, "10:00", DayOfWeek.MONDAY, DayOfWeek.TUESDAY),
-            store("하루 솥밥", "서울 마포구 연남동", 7, "11:30", "21:30", 30, 90, 14, 4, 5_000, 10, "18:00", DayOfWeek.MONDAY),
-            // 자리가 적고 예약이 저녁에 열려, 오픈을 기다리는 화면을 낮에도 볼 수 있다
-            store("고래 초밥", "서울 송파구 잠실동", 8, "12:00", "22:00", 120, 120, 8, 4, 30_000, 14, "20:00", DayOfWeek.TUESDAY));
+            store("구름 칼국수", "서울 종로구 계동", 1, "11:00", "21:00", 60, 60, 24, 6, 3_000, 5, "09:00", DayOfWeek.MONDAY),
+            store("달빛 포차", "서울 중구 을지로3가", 2, "17:00", "23:00", 60, 120, 30, 8, 5_000, 15, "12:00", DayOfWeek.SUNDAY),
+            store("참깨 비빔밥", "서울 종로구 통인동", 3, "10:30", "20:30", 60, 60, 20, 4, 3_000, 1, "10:00", DayOfWeek.SUNDAY),
+            store("연기 화로구이", "서울 영등포구 문래동3가", 4, "16:00", "23:00", 60, 120, 28, 8, 10_000, 20, "11:00"),
+            store("반달 만두", "서울 종로구 익선동", 5, "11:00", "21:00", 60, 60, 16, 4, 3_000, 1, "10:00", DayOfWeek.WEDNESDAY),
+            store("모퉁이 파스타", "서울 용산구 용산동2가", 6, "11:30", "22:00", 90, 90, 18, 6, 10_000, 10, "10:00", DayOfWeek.MONDAY, DayOfWeek.TUESDAY),
+            store("하루 솥밥", "서울 마포구 연남동", 7, "11:30", "21:30", 30, 90, 14, 4, 5_000, 25, "18:00", DayOfWeek.MONDAY),
+            // 자리가 적고 예약이 가장 늦게 열려, 오픈을 기다리는 화면을 거의 언제나 볼 수 있다
+            store("고래 초밥", "서울 송파구 잠실동", 8, "12:00", "22:00", 120, 120, 8, 4, 30_000, 28, "20:00", DayOfWeek.TUESDAY));
 
     // 체험 사장님이 받는 가게. 예약이 늘 열려 있어 손님 화면에서도 바로 써 볼 수 있다
     static final CreateStoreRequest TRIAL_STORE =
-            store("온기 국수", "서울 성동구 성수동2가", 9, "11:00", "22:00", 30, 90, 8, 4, 5_000, 14, "00:00");
+            store("온기 국수", "서울 성동구 성수동2가", 9, "11:00", "22:00", 30, 90, 8, 4, 5_000, 1, "00:00");
 
     // 가게마다 쓸 로고 (src/main/resources/demo). 원본 그림은 docs/logos
     static final Map<String, String> LOGOS = Map.of("구름 칼국수", "kalguksu", "달빛 포차", "pocha", "참깨 비빔밥", "bibimbap",
@@ -112,7 +112,7 @@ public class DemoData {
             storeService.listByOwner(ownerId).stream().filter(store -> store.logoUrl() == null).forEach(store -> addLogo(ownerId, store));
 
             LocalDate today = LocalDate.now(clock);
-            CreateSlotsRequest days = new CreateSlotsRequest(today, today.plusDays(DAYS_AHEAD));
+            CreateSlotsRequest days = new CreateSlotsRequest(today, today.plusMonths(1).with(TemporalAdjusters.lastDayOfMonth()));
             int created = storeService.listByOwner(ownerId).stream()
                     .mapToInt(store -> slotService.createSlots(ownerId, store.id(), days)).sum();
             if (created > 0) log.info("예시 식당의 시간대 {}개를 추가했습니다", created);
@@ -182,8 +182,8 @@ public class DemoData {
     }
 
     private static CreateStoreRequest store(String name, String address, int number, String open, String close, int interval, int stay, int capacity,
-                                            int maxPartySize, int deposit, int openDaysBefore, String bookingOpen, DayOfWeek... closed) {
+                                            int maxPartySize, int deposit, int bookingOpenDay, String bookingOpen, DayOfWeek... closed) {
         return new CreateStoreRequest(name, address, "02-000-%04d".formatted(number), LocalTime.parse(open), LocalTime.parse(close),
-                interval, stay, capacity, maxPartySize, deposit, openDaysBefore, LocalTime.parse(bookingOpen), Set.of(closed));
+                interval, stay, capacity, maxPartySize, deposit, bookingOpenDay, LocalTime.parse(bookingOpen), Set.of(closed));
     }
 }

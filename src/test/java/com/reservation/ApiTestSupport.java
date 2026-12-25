@@ -34,12 +34,12 @@ public abstract class ApiTestSupport {
 
     protected static final String PASSWORD = "password123";
 
-    // 11:00~22:00 60분 간격(하루 11개), 기본 정원 20, 최대 6명, 1인 예약금 5,000원, 방문 14일 전 10:00 예약 오픈
+    // 11:00~22:00 60분 간격(하루 11개), 기본 정원 20, 최대 6명, 1인 예약금 5,000원, 매달 22일 10:00에 다음 달 예약 오픈
     protected static final String STORE_JSON = """
             {"name":"테스트 식당","address":"서울","phone":"02-000-0000",
              "openTime":"11:00","closeTime":"22:00","slotIntervalMinutes":60,
              "defaultCapacity":20,"maxPartySize":6,"depositPerPerson":5000,
-             "bookingOpenDaysBefore":14,"bookingOpenTime":"10:00"}
+             "bookingOpenDay":22,"bookingOpenTime":"10:00"}
             """;
 
     @Autowired protected MockMvc mockMvc;

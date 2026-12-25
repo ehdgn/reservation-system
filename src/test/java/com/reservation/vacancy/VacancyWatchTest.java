@@ -133,12 +133,12 @@ class VacancyWatchTest extends ApiTestSupport {
 
     @Test
     void seats_before_booking_opens_do_not_notify() throws Exception {
-        clock.setNow(DAY.minusDays(14).atTime(9, 59));
+        clock.setNow(LocalDateTime.of(2027, 2, 22, 9, 59));
         jdbcTemplate.update("DELETE FROM reservations");
         watch(waiter, 2);
         sweep();
         assertNotified();
-        clock.setNow(DAY.minusDays(14).atTime(10, 0));
+        clock.setNow(LocalDateTime.of(2027, 2, 22, 10, 0));
         sweep();
         assertNotified(waiterId);
     }

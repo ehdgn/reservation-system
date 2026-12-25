@@ -40,8 +40,8 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Store extends BaseTimeEntity {
 
-    // 예약은 방문일보다 최대 이만큼 먼저 열 수 있다. 그보다 먼 시간대는 아무도 예약할 수 없어 만들지도 않는다 (SlotService)
-    public static final int MAX_BOOKING_OPEN_DAYS = 90;
+    // 29~31일은 없는 달이 있어 고를 수 없게 한다
+    static final int MAX_BOOKING_OPEN_DAY = 28;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -83,9 +83,9 @@ public class Store extends BaseTimeEntity {
     @Column(nullable = false)
     private int depositPerPerson;
 
-    // 슬롯의 예약 오픈 시점 = (slot_date - bookingOpenDaysBefore)일의 bookingOpenTime. 저장하지 않고 계산
+    // 매달 이 날 bookingOpenTime에 다음 달 예약이 모두 열린다. 슬롯마다 저장하지 않고 계산한다 (bookingOpensAt)
     @Column(nullable = false)
-    private int bookingOpenDaysBefore;
+    private int bookingOpenDay;
 
     @Column(nullable = false)
     private LocalTime bookingOpenTime;
@@ -128,7 +128,7 @@ public class Store extends BaseTimeEntity {
             int defaultCapacity,
             int maxPartySize,
             int depositPerPerson,
-            int bookingOpenDaysBefore,
+            int bookingOpenDay,
             LocalTime bookingOpenTime,
             Set<DayOfWeek> closedDays
     ) {
@@ -144,6 +144,7 @@ public class Store extends BaseTimeEntity {
         if (stayMinutes != null && stayMinutes <= 0) throw new IllegalArgumentException("이용 시간은 0보다 커야 합니다: " + stayMinutes);
         if (defaultCapacity <= 0) throw new IllegalArgumentException("기본 정원은 0보다 커야 합니다: " + defaultCapacity);
         if (maxPartySize <= 0) throw new IllegalArgumentException("최대 인원은 0보다 커야 합니다: " + maxPartySize);
+        if (bookingOpenDay < 1 || bookingOpenDay > MAX_BOOKING_OPEN_DAY) throw new IllegalArgumentException("예약 여는 날은 1~" + MAX_BOOKING_OPEN_DAY + "일이어야 합니다: " + bookingOpenDay);
 
         this.owner = owner;
         this.name = name;
@@ -156,7 +157,7 @@ public class Store extends BaseTimeEntity {
         this.defaultCapacity = defaultCapacity;
         this.maxPartySize = maxPartySize;
         this.depositPerPerson = depositPerPerson;
-        this.bookingOpenDaysBefore = bookingOpenDaysBefore;
+        this.bookingOpenDay = bookingOpenDay;
         this.bookingOpenTime = bookingOpenTime;
         if (closedDays != null) changeClosedDays(closedDays);
     }
@@ -188,14 +189,20 @@ public class Store extends BaseTimeEntity {
         this.phone = phone;
     }
 
-    // 이 날짜 슬롯의 예약 오픈 시각 = (방문일 - N일)의 오픈 시각. 저장하지 않고 계산한다 (정규화). 몰림 테스트의 기준 시각
+    // 이 날짜 슬롯의 예약 오픈 시각 = 방문하는 달의 바로 앞 달, 예약 여는 날. 저장하지 않고 계산한다 (정규화). 몰림 테스트의 기준 시각
     public LocalDateTime bookingOpensAt(LocalDate slotDate) {
-        return bookingOpensAt(slotDate, bookingOpenDaysBefore, bookingOpenTime);
+        return bookingOpensAt(slotDate, bookingOpenDay, bookingOpenTime);
+    }
+
+    // 지금부터 가장 가까운 오픈. 대기열이 그 직전에 입장을 멈춘다 (queue.lua)
+    public LocalDateTime nextBookingOpening(LocalDateTime now) {
+        LocalDateTime thisMonth = bookingOpensAt(now.toLocalDate().plusMonths(1));
+        return now.isAfter(thisMonth) ? bookingOpensAt(now.toLocalDate().plusMonths(2)) : thisMonth;
     }
 
     // 화면(StoreResponse)도 같은 계산을 쓴다
-    static LocalDateTime bookingOpensAt(LocalDate slotDate, int daysBefore, LocalTime openTime) {
-        return slotDate.minusDays(daysBefore).atTime(openTime);
+    static LocalDateTime bookingOpensAt(LocalDate slotDate, int openDay, LocalTime openTime) {
+        return slotDate.minusMonths(1).withDayOfMonth(openDay).atTime(openTime);
     }
 
     // 영업 시작부터 간격마다 슬롯을 만들되, 손님이 영업 종료 전에 나가는 것만 (11:00~22:00, 60분 간격, 90분 이용 → 11:00 ... 20:00).

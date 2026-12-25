@@ -65,7 +65,9 @@ class DemoDataTest extends ApiTestSupport {
 
     @Test
     void running_again_adds_nothing() {
+        clock.setNow(LocalDateTime.of(2027, 7, 1, 12, 0)); // 이번 달과 다음 달이 모두 31일이라 가장 많이 만드는 날
         demoData.fill();
+        assertThat(jdbcTemplate.queryForObject("SELECT MAX(slot_date) FROM time_slots", LocalDate.class)).isEqualTo("2027-08-31");
         int slots = count("time_slots");
         demoData.fill();
 
@@ -160,10 +162,7 @@ class DemoDataTest extends ApiTestSupport {
     @Test
     void sample_stores_pass_the_same_validation_as_real_ones() {
         assertThat(validator.validate(DemoData.TRIAL_STORE)).isEmpty();
-        assertThat(DemoData.STORES).allSatisfy(store -> {
-            assertThat(validator.validate(store)).isEmpty();
-            assertThat(store.bookingOpenDaysBefore()).isLessThanOrEqualTo(DemoData.DAYS_AHEAD);
-        });
+        assertThat(DemoData.STORES).allSatisfy(store -> assertThat(validator.validate(store)).isEmpty());
     }
 
     @Test

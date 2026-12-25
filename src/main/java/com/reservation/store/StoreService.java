@@ -62,18 +62,13 @@ public class StoreService {
                 .defaultCapacity(request.defaultCapacity())
                 .maxPartySize(request.maxPartySize())
                 .depositPerPerson(request.depositPerPerson())
-                .bookingOpenDaysBefore(request.bookingOpenDaysBefore())
+                .bookingOpenDay(request.bookingOpenDay())
                 .bookingOpenTime(request.bookingOpenTime())
                 .closedDays(request.closedDays())
                 .build();
         // 영업 시간은 나중에 바꿀 수 없으므로, 예약을 한 건도 받을 수 없는 설정은 등록할 때 막는다
-        List<LocalTime> starts = store.slotStartTimes();
-        if (starts.isEmpty()) {
+        if (store.slotStartTimes().isEmpty()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "이용 시간이 영업 시간보다 깁니다");
-        }
-        if (request.bookingOpenDaysBefore() == 0 && !request.bookingOpenTime().isBefore(starts.getLast())) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT,
-                    "당일 예약만 받는 가게는 마지막 시간대(" + starts.getLast() + ")보다 일찍 예약을 열어야 합니다");
         }
         return StoreResponse.from(storeRepository.save(store));
     }

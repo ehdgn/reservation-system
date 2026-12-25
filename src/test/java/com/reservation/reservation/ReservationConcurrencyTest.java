@@ -211,7 +211,7 @@ class ReservationConcurrencyTest {
                 .defaultCapacity(capacity)
                 .maxPartySize(6)
                 .depositPerPerson(5000)
-                .bookingOpenDaysBefore(14)
+                .bookingOpenDay(1)
                 .bookingOpenTime(LocalTime.of(10, 0))
                 .build());
         return timeSlotRepository.save(new TimeSlot(store, LocalDate.now().plusDays(7), LocalTime.of(18, 0), capacity));

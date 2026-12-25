@@ -78,7 +78,7 @@ async function user(name, role) {
 async function store(owner, name, capacity, stayMinutes) {
     const { id } = await must(A, 'POST', '/api/v1/stores', owner.session, {
         name, address: '서울 마포구', phone: '02-000-0000', openTime: '11:00', closeTime: '23:00', slotIntervalMinutes: 60, stayMinutes,
-        defaultCapacity: capacity, maxPartySize: 6, depositPerPerson: 5000, bookingOpenDaysBefore: 14, bookingOpenTime: '00:00',
+        defaultCapacity: capacity, maxPartySize: 6, depositPerPerson: 5000, bookingOpenDay: 1, bookingOpenTime: '00:00',
     });
     await must(A, 'POST', `/api/v1/stores/${id}/slots`, owner.session, { from: DATE, to: DATE });
     const slots = await must(A, 'GET', `/api/v1/stores/${id}/slots?date=${DATE}`);

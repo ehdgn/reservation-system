@@ -20,11 +20,18 @@
     <p sec:authorize="hasAnyRole('OWNER', 'ADMIN')" class="notice">손님 계정이 아니면 예약할 수 없습니다. 예약하려면 손님 계정으로 로그인해 주세요.</p>
 
     <h2 id="days-title">날짜</h2>
+    <nav th:unless="${store.closedForGood()}" class="months" aria-label="달">
+        <a th:each="month : ${months}" th:with="monthOpensAt=${store.bookingOpensAt(month)}" th:href="@{/stores/{id}(id=${store.id},date=${month})}"
+           th:aria-current="${month.monthValue == days[0].monthValue} ? 'true' : null">
+            <strong th:text="|${month.monthValue}월|">3월</strong>
+            <span th:text="${now.isBefore(monthOpensAt)} ? |${#temporals.format(monthOpensAt, 'M월 d일 HH:mm')}에 열림| : '예약 받는 중'">예약 받는 중</span>
+        </a>
+    </nav>
     <nav th:unless="${store.closedForGood()}" class="days" aria-labelledby="days-title">
-        <a th:each="day, each : ${days}" th:with="closed=${store.isClosedOn(day)}" th:href="@{/stores/{id}(id=${store.id},date=${day})}"
+        <a th:each="day : ${days}" th:with="closed=${store.isClosedOn(day)}" th:href="@{/stores/{id}(id=${store.id},date=${day})}"
            th:aria-current="${day == date} ? 'date' : null"
            th:classappend="${closed} ? 'closed-day' : (${day.dayOfWeek.value == 7} ? 'sunday' : (${day.dayOfWeek.value == 6} ? 'saturday' : ''))">
-            <span th:text="${closed} ? '휴무' : (${each.first} ? '오늘' : ${#temporals.format(day, 'E')})">월</span>
+            <span th:text="${closed} ? '휴무' : (${day == months[0]} ? '오늘' : ${#temporals.format(day, 'E')})">월</span>
             <strong th:text="${#temporals.format(day, 'M/d')}">3/8</strong>
         </a>
     </nav>
@@ -74,8 +81,7 @@
     <h2>예약 전에 확인하세요</h2>
     <dl class="terms">
         <dt>예약 열림</dt>
-        <dd>방문 <span th:text="${store.bookingOpenDaysBefore} == 0 ? '당일' : |${store.bookingOpenDaysBefore}일 전|">14일 전</span>
-            <span th:text="${store.bookingOpenTime}">10:00</span></dd>
+        <dd>매달 <span th:text="${store.bookingOpenDay}">1</span>일 <span th:text="${store.bookingOpenTime}">10:00</span>에 다음 달 예약이 모두 열립니다.</dd>
         <dt>이용 시간</dt>
         <dd>예약한 시각부터 <span th:text="${store.stayMinutes}">90</span>분 동안 이용할 수 있습니다. 늦게 오셔도 끝나는 시각은 같습니다.</dd>
         <dt>빈자리</dt>
